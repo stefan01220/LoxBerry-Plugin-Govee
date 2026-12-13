@@ -34,7 +34,7 @@ function gv_pruefungen()
     /* Laeuft gerade eine Aktualisierung? Solange die Marke liegt, weist
      * bin/dienst.sh jeden Start ab - auch den ueber die Knoepfe im Reiter
      * Einstellungen. Ohne diese Zeile gaebe es die Regel, aber nichts, was
-     * sie sichtbar macht (CLAUDE.md 6: zu jeder Regel gehoert das Werkzeug,
+     * sie sichtbar macht (Hausregeln 6: zu jeder Regel gehoert das Werkzeug,
      * das sie findet). Drei Ausgaenge, drei Saetze; die liegengebliebene
      * Marke ist ein Kreuz, die laufende Aktualisierung nur ein Hinweis. */
     list($mk_liegt, $mk_gueltig, $mk_alter) = gv_upgrade_marke();
