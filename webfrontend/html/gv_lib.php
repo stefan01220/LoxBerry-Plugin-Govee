@@ -1385,7 +1385,10 @@ function gv_bremse_merken(array $b, $cfg, $teil = false)
             unset($m[$k]);
         }
     }
-    $verdraengt = array('an' => array(), 'hell' => array('an'),
+    /* 'an' (ein/aus) macht hell, kelvin und farbe ungueltig: nach "aus" schaltet derselbe Helligkeits-, Farb- oder
+     * Kelvinwert die Leuchte wieder ein und muss hinausgehen - sonst kaeme er binnen 60 s als "unveraendert" zurueck
+     * und die Leuchte bliebe aus (hell 50, aus, hell 50). Nach "ein" gilt dasselbe fuer hell 0. */
+    $verdraengt = array('an' => array('hell', 'kelvin', 'farbe'), 'hell' => array('an'),
                         'kelvin' => array('an', 'farbe'), 'farbe' => array('an', 'kelvin'));
     foreach ($ziele as $nr) {
         foreach ($verdraengt[$w[0]] as $v) {
@@ -1429,7 +1432,12 @@ function gv_befehl_absetzen($befehl, $wartezeit = null)
     if (!is_dir($ordner) && !@mkdir($ordner, 0775, true) && !is_dir($ordner)) {
         return array(0, 'Der Ordner fuer die Warteschlange liess sich nicht anlegen: ' . $ordner);
     }
-    $kennung = bin2hex(random_bytes(8));
+    /* Die Kennung beginnt mit der Einreihzeit (Sekunden und Mikrosekunden, feste Breite), damit sort() im Dienst
+     * (gv_warteschlange()) die Auftraege in der Reihenfolge abarbeitet, in der sie kamen. Eine reine Zufallskennung
+     * ordnete "aus" und "ein", die im selben Durchlauf warten, zufaellig. Der Zufallsteil haelt sie eindeutig. */
+    $gv_jetzt = explode(' ', microtime());
+    $kennung = sprintf('%010d%06d', (int) $gv_jetzt[1], min(999999, (int) ((float) $gv_jetzt[0] * 1000000)))
+             . bin2hex(random_bytes(4));
     $datei = $ordner . '/' . $kennung . '.json';
     $tmp = $datei . '.tmp';
     /* json_encode gibt bei ungueltigem UTF-8 false zurueck. file_put_contents
