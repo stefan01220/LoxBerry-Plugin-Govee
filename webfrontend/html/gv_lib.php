@@ -1355,9 +1355,10 @@ function gv_bremse_pruefen(array $b, $cfg)
 
 /**
  * Den GESENDETEN Wert merken - nur nach Rueckgabe 1 des Dienstes. Ein Wert
- * macht die Groessen ungueltig, die er mit veraendern kann: hell, kelvin und
- * farbe schalten eine Leuchte womoeglich ein; kelvin und farbe verdraengen
- * einander. Rueckgabe: true, wenn geschrieben.
+ * macht die Groessen ungueltig, die er mit veraendern kann: ein, aus und hell 0
+ * alle anderen; hell, kelvin und farbe schalten eine Leuchte womoeglich ein;
+ * kelvin und farbe verdraengen einander. Ein Ereignis (Szene, Musik, Segment)
+ * verwirft alle Merker seiner Leuchten. Rueckgabe: true, wenn geschrieben.
  *
  * $teil (0.9.34): geraet=alle, und nicht jede Leuchte hat bestaetigt. Dann wird der Wert NICHT gemerkt - sonst kaeme die
  * Wiederholung binnen 60 s als "unveraendert" zurueck, und die Leuchte, die fehlte, bliebe dunkel. Zugleich fallen die
@@ -1367,7 +1368,7 @@ function gv_bremse_merken(array $b, $cfg, $teil = false)
 {
     $w = gv_bremse_wert($b);
     if ($w === null) {
-        return true;
+        return gv_bremse_verwerfen($b, $cfg);
     }
     $ziele = gv_bremse_ziele($b, $cfg);
     if (!$ziele) {
@@ -1385,7 +1386,8 @@ function gv_bremse_merken(array $b, $cfg, $teil = false)
             unset($m[$k]);
         }
     }
-    $verdraengt = array('an' => array(), 'hell' => array('an'),
+    $verdraengt = array('an' => array('hell', 'kelvin', 'farbe'),
+                        'hell' => $w[1] === '0' ? array('an', 'kelvin', 'farbe') : array('an'),
                         'kelvin' => array('an', 'farbe'), 'farbe' => array('an', 'kelvin'));
     foreach ($ziele as $nr) {
         foreach ($verdraengt[$w[0]] as $v) {
@@ -1396,6 +1398,33 @@ function gv_bremse_merken(array $b, $cfg, $teil = false)
             continue;
         }
         $m[$nr . '|' . $w[0]] = array('w' => $w[1], 't' => $jetzt);
+    }
+    $js = (string) json_encode($m);
+    $ok = @ftruncate($fh, 0) && @rewind($fh) && @fwrite($fh, $js) === strlen($js) && @fflush($fh);
+    @flock($fh, LOCK_UN);
+    @fclose($fh);
+    return $ok;
+}
+
+/** Alle Merker der getroffenen Leuchten verwerfen; Abruf und Suche veraendern nichts. */
+function gv_bremse_verwerfen(array $b, $cfg)
+{
+    if (in_array(isset($b['aktion']) ? $b['aktion'] : '', array('abruf', 'suche'), true)) {
+        return true;
+    }
+    $ziele = gv_bremse_ziele($b, $cfg);
+    if (!$ziele) {
+        return true;
+    }
+    $fh = gv_bremse_oeffnen();
+    if ($fh === false) {
+        return false;
+    }
+    $m = gv_bremse_lesen($fh);
+    foreach ($ziele as $nr) {
+        foreach (array('an', 'hell', 'kelvin', 'farbe') as $g) {
+            unset($m[$nr . '|' . $g]);
+        }
     }
     $js = (string) json_encode($m);
     $ok = @ftruncate($fh, 0) && @rewind($fh) && @fwrite($fh, $js) === strlen($js) && @fflush($fh);
@@ -1429,7 +1458,8 @@ function gv_befehl_absetzen($befehl, $wartezeit = null)
     if (!is_dir($ordner) && !@mkdir($ordner, 0775, true) && !is_dir($ordner)) {
         return array(0, 'Der Ordner fuer die Warteschlange liess sich nicht anlegen: ' . $ordner);
     }
-    $kennung = bin2hex(random_bytes(8));
+    $uhr = explode(' ', microtime());
+    $kennung = sprintf('%08x%05x%03x', (int) $uhr[1], min(999999, (int) ((float) $uhr[0] * 1000000)), random_int(0, 4095));
     $datei = $ordner . '/' . $kennung . '.json';
     $tmp = $datei . '.tmp';
     /* json_encode gibt bei ungueltigem UTF-8 false zurueck. file_put_contents
@@ -4398,7 +4428,7 @@ function gv_befehl_annehmen(array $befehl, $cfg, $quelle = 'http')
     }
     /* Gemerkt wird nur, was der Dienst bestaetigt hat (1), bei geraet=alle seit 0.9.34 nur, was ALLE bestaetigt haben
      * (gv_bremse_merken(), $teil). Scheitert das Schreiben, wirkt der Befehl trotzdem - aber das steht im Protokoll. */
-    if ($erg === 1 && !gv_bremse_merken($befehl, $cfg, $r['teil'] === 1)) {
+    if (!($erg === 1 ? gv_bremse_merken($befehl, $cfg, $r['teil'] === 1) : gv_bremse_verwerfen($befehl, $cfg))) {
         gv_log_gebremst('bremse_schreiben', 'Die Merkerdatei der Befehlsbremse liess sich nicht schreiben - '
             . 'die Bremse erkennt den letzten Befehl nicht.');
     }

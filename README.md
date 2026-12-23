@@ -3,9 +3,15 @@
 Bindet Govee-Leuchten an Loxone an — über das Heimnetz, ohne Cloud, ohne Konto
 und ohne Internet, solange die Leuchte LAN Control beherrscht.
 
-Fassung 0.9.49 · Lizenz MIT · LoxBerry ab 3.0.0 · PHP 7.4 und 8.x
+Fassung 0.9.50 · Lizenz MIT · LoxBerry ab 3.0.0 · PHP 7.4 und 8.x
 
 ---
+
+## Neu in 0.9.50
+
+- **Behoben – Leuchte blieb nach „aus“ dunkel:** Derselbe Wert binnen 60 Sekunden geht nicht erneut hinaus. „Aus“ räumte aber die gemerkte Helligkeit, Farbtemperatur und Farbe nicht: „Helligkeit 50, aus, Helligkeit 50“ galt beim dritten Befehl als unverändert, und die Leuchte blieb aus. Ein, Aus und Helligkeit 0 verwerfen jetzt die anderen gemerkten Werte. Befund und Vorschlag: stefan01220 (Pull Request #1).
+- **Behoben – dasselbe nach Szene, Musik, Segmenten, einem Befehl aus dem Reiter *Test* und einem Befehl ohne Antwort:** Auch danach steht die Leuchte womöglich anders, als das Plugin zuletzt gemerkt hat; der nächste Wert geht deshalb hinaus.
+- **Behoben – Reihenfolge der Befehle:** Warteten mehrere Befehle gleichzeitig, arbeitete der Dienst sie in zufälliger Reihenfolge ab; aus „aus“ und dann „ein“ konnte „aus“ als letzter Befehl werden. Jetzt gilt die Reihenfolge, in der sie kamen.
 
 ## Neu in 0.9.49
 

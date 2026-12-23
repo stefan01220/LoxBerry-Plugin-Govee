@@ -703,6 +703,13 @@ function gv_selbsttest_ausgabe()
     return $text;
 }
 
+/** Wie gv_befehl_absetzen(), verwirft vorher die Merker der Befehlsbremse. */
+function gv_test_absetzen(array $b, $wartezeit = null)
+{
+    gv_bremse_verwerfen($b, gv_config());
+    return gv_befehl_absetzen($b, $wartezeit);
+}
+
 /**
  * Fuehrt eine Aktion des Reiters Test aus.
  * Rueckgabe: array(stand, Meldung) - stand wie bei gv_befehl_absetzen.
@@ -751,7 +758,7 @@ function gv_test_aktion($aktion)
             /* Laeuft der Dienst, hat er den Antwortport - dann muss auch er
              * suchen. Laeuft er nicht, sucht die Oberflaeche selbst. */
             if (gv_dienst_laeuft()) {
-                return gv_befehl_absetzen(array('aktion' => 'suche'), 8);
+                return gv_test_absetzen(array('aktion' => 'suche'), 8);
             }
             list($liste, $meldung) = gv_suche(3);
             if ($meldung !== '') {
@@ -765,7 +772,7 @@ function gv_test_aktion($aktion)
 
         case 'abruf':
             if (gv_dienst_laeuft()) {
-                return gv_befehl_absetzen(array('aktion' => 'abruf'), 8);
+                return gv_test_absetzen(array('aktion' => 'abruf'), 8);
             }
             $g = gv_geraet((int) $nr);
             if ($g === null) {
@@ -785,7 +792,7 @@ function gv_test_aktion($aktion)
 
         case 'ein':
         case 'aus':
-            return gv_befehl_absetzen(array('aktion' => $aktion, 'geraet' => (int) $nr));
+            return gv_test_absetzen(array('aktion' => $aktion, 'geraet' => (int) $nr));
 
         case 'hell':
             $w = $hol('test_hell');
@@ -793,21 +800,21 @@ function gv_test_aktion($aktion)
             if (!preg_match('/^[0-9]{1,3}$/', $w) || (int) $w > 100) {
                 return array(0, gv_t('TEST.M_HELL_UNGUELTIG'));
             }
-            return gv_befehl_absetzen(array('aktion' => 'hell', 'geraet' => (int) $nr, 'wert' => (int) $w));
+            return gv_test_absetzen(array('aktion' => 'hell', 'geraet' => (int) $nr, 'wert' => (int) $w));
 
         case 'kelvin':
             $w = $hol('test_kelvin');
             if (!preg_match('/^[0-9]{4,5}$/', $w)) {
                 return array(0, gv_t('TEST.M_KELVIN_UNGUELTIG'));
             }
-            return gv_befehl_absetzen(array('aktion' => 'kelvin', 'geraet' => (int) $nr, 'wert' => (int) $w));
+            return gv_test_absetzen(array('aktion' => 'kelvin', 'geraet' => (int) $nr, 'wert' => (int) $w));
 
         case 'farbe':
             $h = ltrim($hol('test_hex'), '#');
             if (!preg_match('/^[0-9a-fA-F]{6}$/', $h)) {
                 return array(0, gv_t('TEST.M_HEX_UNGUELTIG'));
             }
-            return gv_befehl_absetzen(array('aktion' => 'farbe', 'geraet' => (int) $nr,
+            return gv_test_absetzen(array('aktion' => 'farbe', 'geraet' => (int) $nr,
                 'r' => hexdec(substr($h, 0, 2)), 'g' => hexdec(substr($h, 2, 2)),
                 'b' => hexdec(substr($h, 4, 2))));
 
@@ -819,14 +826,14 @@ function gv_test_aktion($aktion)
             if (!isset($katalog[$s])) {
                 return array(0, gv_t('TEST.M_SZENE_UNBEKANNT'));
             }
-            return gv_befehl_absetzen(array('aktion' => 'szene', 'geraet' => (int) $nr, 'name' => $s));
+            return gv_test_absetzen(array('aktion' => 'szene', 'geraet' => (int) $nr, 'name' => $s));
 
         case 'szenenr':
             $w = $hol('test_szenenr');
             if (!preg_match('/^[0-9]{1,3}$/', $w) || (int) $w > 255) {
                 return array(0, gv_t('TEST.M_SZENENR_UNGUELTIG'));
             }
-            return gv_befehl_absetzen(array('aktion' => 'szene', 'geraet' => (int) $nr,
+            return gv_test_absetzen(array('aktion' => 'szene', 'geraet' => (int) $nr,
                                             'nr' => (int) $w));
 
         case 'musik':
@@ -840,7 +847,7 @@ function gv_test_aktion($aktion)
                 return array(0, gv_t('TEST.M_MUSIK_ART'));
             }
             $sens = $hol('test_musik_sens');
-            return gv_befehl_absetzen(array('aktion' => 'musik', 'geraet' => (int) $nr,
+            return gv_test_absetzen(array('aktion' => 'musik', 'geraet' => (int) $nr,
                 'gruppe' => $gruppe, 'art' => (int) $art,
                 'sens' => preg_match('/^[0-9]{1,3}$/', $sens) ? (int) $sens : 100));
 
@@ -857,7 +864,7 @@ function gv_test_aktion($aktion)
                 }
                 $b['hex'] = $h;
             }
-            return gv_befehl_absetzen($b);
+            return gv_test_absetzen($b);
 
         case 'segment':
             $s = $hol('test_segmente');
@@ -875,7 +882,7 @@ function gv_test_aktion($aktion)
             if (preg_match('/^[0-9]{1,3}$/', $bew)) {
                 $b['bewegung'] = (int) $bew;
             }
-            return gv_befehl_absetzen($b);
+            return gv_test_absetzen($b);
 
         default:
             return array(0, gv_t('TEST.M_UNBEKANNT'));
