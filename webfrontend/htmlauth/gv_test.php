@@ -338,6 +338,9 @@ function gv_pruefzeile_formulare($quelle = null)
     if ($quelle === null) {
         $eigene = __DIR__ . '/index.php';
         $quelle = is_file($eigene) ? (string) @file_get_contents($eigene) : '';
+        if ($quelle !== '' && is_file(__DIR__ . '/gv_leuchten.php')) {
+            $quelle .= (string) @file_get_contents(__DIR__ . '/gv_leuchten.php');
+        }
     }
     if ($quelle === '') {
         return gv_pruefzeile(-1, gv_t('TEST.F_FORMULAR'), gv_t('TEST.A_FORMULAR_UNBEKANNT'));

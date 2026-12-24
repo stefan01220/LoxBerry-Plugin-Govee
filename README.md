@@ -3,9 +3,16 @@
 Bindet Govee-Leuchten an Loxone an — über das Heimnetz, ohne Cloud, ohne Konto
 und ohne Internet, solange die Leuchte LAN Control beherrscht.
 
-Fassung 0.9.50 · Lizenz MIT · LoxBerry ab 3.0.0 · PHP 7.4 und 8.x
+Fassung 0.9.51 · Lizenz MIT · LoxBerry ab 3.0.0 · PHP 7.4 und 8.x
 
 ---
+
+## Neu in 0.9.51
+
+- **Neuer Reiter „Leuchten“** (Beitrag von stefan01220, Pull Request #2): je Leuchte eine Karte mit Ein/Aus, Helligkeit und sechs Schnellfarben; unter „Mehr“ Weißton, freie Farbe und die Szenen, die zum Modell passen. „Alle ausschalten“ schaltet alle Leuchten auf einmal aus. Der Reiter fragt den Stand alle zehn Sekunden nach, solange er zu sehen ist.
+- Geschaltet wird auf demselben Weg wie im Reiter *Test*: nur mit dem Haken *Schreibende Befehle zulassen* und bei laufendem Dienst. Ohne den Haken sind die Bedienelemente gesperrt, und der Reiter sagt, wo er steht.
+- Startseite, Statuskacheln und die übrigen Reiter sind unverändert.
+- An echten Leuchten nicht gemessen.
 
 ## Neu in 0.9.50
 
@@ -828,7 +835,8 @@ ausfiel.
     cron/cron.01min                   startet den Dienst neu, wenn er laufen soll
     webfrontend/html/gv_lib.php       gemeinsame Bibliothek (Protokoll, Konfiguration, MQTT, XML)
     webfrontend/html/index.php        Endpunkt für den Miniserver, Token-geschützt
-    webfrontend/htmlauth/index.php    Oberfläche, fünf Reiter
+    webfrontend/htmlauth/index.php    Oberfläche, sechs Reiter
+    webfrontend/htmlauth/gv_leuchten.php  der Reiter Leuchten, daneben sein Stil (.css) und Skript (.js)
     webfrontend/htmlauth/gv_test.php  Selbstprüfung und die Aktionen des Reiters Test
     templates/lang/language_de.ini    616 Schlüssel
     templates/lang/language_en.ini    dieselben 616 Schlüssel

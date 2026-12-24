@@ -1,0 +1,121 @@
+/* Reiter "Leuchten". Alles gilt nur in #tab-leuchten; die uebrigen Reiter gehoeren dem Hausstandard in index.php. */
+#tab-leuchten {
+	--gv-text: var(--lb-text, #333);
+	--gv-leise: color-mix(in srgb, var(--gv-text) 80%, transparent);
+	--gv-linie: color-mix(in srgb, var(--gv-text) 18%, transparent);
+	--gv-rille: color-mix(in srgb, var(--gv-text) 9%, transparent);
+	--gv-gruen: #6dac20;
+	--gv-warn: #e08a00;
+	--gv-flaeche: linear-gradient(var(--lb-card-bg, #fff), var(--lb-card-bg, #fff));
+	--gv-r: 10px;
+	line-height: 1.5;
+}
+:where(#tab-leuchten) *, :where(#tab-leuchten) *::before, :where(#tab-leuchten) *::after { box-sizing: border-box; }
+:where(#tab-leuchten) :focus-visible { outline: 3px solid var(--gv-gruen); outline-offset: 3px; }
+
+.gv-lage { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 28px; margin: 12px 0 16px; color: var(--gv-leise); }
+.gv-lage > span { display: inline-flex; align-items: center; gap: 9px; }
+.gv-lage strong { color: var(--gv-text); font-weight: 600; }
+.gv-lage form { margin: 0 0 0 auto; }
+.gv-punkt { width: 10px; height: 10px; border-radius: 50%; background: #3fa34d; flex: none; }
+.gv-punkt.gv-warn { background: var(--gv-warn); }
+
+/* ---- Karten ---- */
+.gv-liste { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 330px), 1fr)); gap: 20px; margin-bottom: 40px; }
+.gv-karte { display: flex; flex-direction: column; overflow: hidden; border: 1px solid var(--gv-linie); border-radius: var(--gv-r); background: var(--gv-flaeche); }
+.gv-buehne { position: relative; height: 148px; background: linear-gradient(#3a4155, #565e74); }
+.gv-an .gv-buehne { background: linear-gradient(#0f1a3a, #2a3566); }
+.gv-weg .gv-buehne { background: linear-gradient(#6d7384, #868c9b); }
+.gv-buehne svg { display: block; width: 100%; height: 100%; }
+.gv-s0, .gv-s1, .gv-s2 { stop-color: var(--licht); }
+.gv-s0 { stop-opacity: .75; } .gv-s1 { stop-opacity: .28; } .gv-s2 { stop-opacity: 0; }
+.gv-kabel { fill: none; stroke: #0b1229; stroke-width: 2.4; }
+.gv-draht { stroke: #0b1229; stroke-width: 1.6; }
+.gv-fassung { fill: #0b1229; }
+.gv-schein, .gv-kern { opacity: 0; transition: opacity .25s; }
+.gv-birne { fill: #fff; opacity: .22; transition: opacity .25s; }
+.gv-an .gv-schein { opacity: var(--staerke); }
+.gv-an .gv-birne { fill: var(--licht); opacity: 1; }
+.gv-an .gv-kern { fill: #fff; opacity: calc(.45 + .45 * var(--staerke)); }
+.gv-unten { display: flex; flex-direction: column; gap: 14px; flex: 1; margin: 0; padding: 16px 18px 18px; }
+.gv-zeile { display: flex; align-items: center; gap: 12px; }
+.gv-zeile > div { flex: 1; min-width: 0; }
+.sm-wrap .gv-name { margin: 0; padding: 0; border: 0; color: var(--gv-text); font-size: 1.22rem; font-weight: 680; line-height: 1.25; letter-spacing: -.01em; overflow-wrap: anywhere; }
+.gv-stand { margin: 0; color: var(--gv-leise); font-size: .93rem; }
+.sm-wrap .gv-schalter { flex: none; display: grid; place-items: center; width: 54px; height: 54px; margin: 0; padding: 0; border: 0; border-radius: 50%;
+	background: var(--gv-rille); color: var(--gv-leise); cursor: pointer; transition: background .2s; }
+.gv-schalter svg { width: 24px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; }
+.sm-wrap .gv-an .gv-schalter, .sm-wrap .gv-an.gv-blatt .gv-schalter { background: var(--licht); color: var(--schrift); }
+.gv-regler { position: relative; height: 48px; border-radius: 15px; background: var(--gv-rille); overflow: hidden; }
+.gv-regler i { position: absolute; inset: 0 auto 0 0; width: calc(var(--wert) * 1%); background: color-mix(in srgb, var(--gv-text) 20%, transparent); }
+.gv-an .gv-regler i { background: var(--licht); }
+.gv-regler b { position: absolute; inset: 0; display: flex; align-items: center; padding: 0 16px; font-size: .95rem; font-weight: 600; pointer-events: none; }
+/* Dieselbe Beschriftung ein zweites Mal, nur ueber dem gefuellten Teil sichtbar: so bleibt sie auf jeder Farbe lesbar. */
+.gv-regler .gv-auf-licht { clip-path: inset(0 calc(100% - var(--wert) * 1%) 0 0); }
+.gv-an .gv-regler .gv-auf-licht { color: var(--schrift); }
+.gv-regler b:not(.gv-auf-licht) { clip-path: inset(0 0 0 calc(var(--wert) * 1%)); }
+.gv-regler span { position: absolute; right: 12px; top: 50%; translate: 0 -50%; min-width: 58px; text-align: center; border-radius: 8px; padding: 1px 8px; background: var(--gv-flaeche), var(--lb-bg, #fff); font-size: .95rem; font-weight: 600; font-variant-numeric: tabular-nums; pointer-events: none; }
+.sm-wrap .gv-regler input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: ew-resize; }
+.gv-regler:focus-within { outline: 3px solid var(--gv-gruen); outline-offset: 3px; }
+.gv-farben { display: flex; align-items: center; gap: 4px; }
+.sm-wrap .gv-tupfer { width: 38px; height: 38px; margin: 0; padding: 4px; border: 2px solid transparent; border-radius: 50%; background: none; cursor: pointer; }
+.gv-tupfer::before { content: ""; display: block; width: 100%; height: 100%; border-radius: 50%; background: var(--c); box-shadow: inset 0 0 0 1px rgb(0 0 0 / .14); }
+.sm-wrap .gv-tupfer.gv-gewaehlt { border-color: var(--gv-text); }
+.sm-wrap .gv-mehr { margin: 0 0 0 auto; min-height: 44px; padding: 10px 0 10px 8px; border: 0; background: none; color: var(--gv-text); font: inherit; font-weight: 600;
+	text-decoration: underline; text-underline-offset: 4px; text-decoration-color: var(--gv-linie); cursor: pointer; }
+.sm-wrap .gv-mehr:hover { text-decoration-color: currentColor; }
+.gv-wegtext, .sm-wrap:not(.gv-js) .gv-js-nur { display: none; }
+.gv-weg .gv-wegtext { display: flex; flex-direction: column; align-items: flex-start; gap: 14px; }
+.gv-weg .gv-js-nur, .gv-weg .gv-schalter { display: none !important; }
+.gv-hinweis { margin: 0; width: 100%; padding: 12px 14px; border-radius: 14px; background: color-mix(in srgb, var(--gv-warn) 14%, transparent); font-size: .95rem; }
+.gv-karte :disabled { cursor: default; }
+.gv-tupfer:disabled, .gv-mehr:disabled, .gv-schalter:disabled { opacity: .5; }
+.gv-leer { max-width: 560px; margin: 40px auto 80px; text-align: center; }
+.gv-leer b { font-size: 1.35rem; }
+.gv-leer form { margin: 0 0 16px; }
+.gv-leer p { margin: 8px 0 20px; color: var(--gv-leise); }
+
+/* ---- Bedienfeld ---- */
+.sm-wrap dialog.gv-blatt { position: fixed; inset: 0 0 0 auto; width: min(100%, 480px); height: 100%; max-width: none; max-height: none; margin: 0; padding: 0; border: 0;
+	overflow-y: auto; background: var(--gv-flaeche), var(--lb-bg, #fff); color: var(--gv-text); box-shadow: -20px 0 60px rgb(15 26 58 / .28); }
+dialog.gv-blatt::backdrop { background: rgb(15 26 58 / .45); }
+.gv-blatt .gv-buehne { height: 210px; }
+.sm-wrap .gv-zu { position: absolute; top: 14px; right: 14px; width: 44px; height: 44px; margin: 0; padding: 0; border: 0; border-radius: 50%; background: rgb(15 26 58 / .8); color: #fff; font-size: 1.5rem; line-height: 1; cursor: pointer; }
+.gv-blatt .gv-unten { gap: 26px; padding: 22px 24px 32px; }
+.sm-wrap .gv-blatt .gv-name { font-size: 1.6rem; }
+.sm-wrap .gv-blatt h3 { display: flex; justify-content: space-between; align-items: center; margin: 0 0 10px; color: var(--gv-text); font-size: 1rem; font-weight: 650; }
+.gv-blatt h3 span, .gv-genau { color: var(--gv-leise); font-weight: 500; }
+.gv-genau { display: inline-flex; align-items: center; gap: 10px; font-size: .93rem; cursor: pointer; }
+.sm-wrap .gv-genau input { width: 40px; height: 30px; margin: 0; padding: 0; border: 1px solid var(--gv-linie); border-radius: 8px; background: none; cursor: pointer; }
+.sm-wrap input.gv-weiss { appearance: none; display: block; width: 100%; height: 48px; margin: 0; padding: 0 7px; border: 0; border-radius: 15px; cursor: ew-resize;
+	background: linear-gradient(90deg, var(--k0), var(--k1), var(--k2)); }
+.gv-weiss::-webkit-slider-thumb { appearance: none; width: 34px; height: 34px; border: 4px solid #fff; border-radius: 50%; background: transparent; box-shadow: 0 2px 8px rgb(0 0 0 / .45); }
+.gv-weiss::-moz-range-thumb { width: 26px; height: 26px; border: 4px solid #fff; border-radius: 50%; background: transparent; box-shadow: 0 2px 8px rgb(0 0 0 / .45); }
+.gv-feld { position: relative; height: 150px; border-radius: 15px; cursor: crosshair; touch-action: none;
+	background: linear-gradient(#fff0, #fff), linear-gradient(90deg, red, #ff0, lime, cyan, blue, #f0f, red); }
+.gv-feld i { position: absolute; width: 34px; height: 34px; border: 4px solid #fff; border-radius: 50%; background: var(--licht); box-shadow: 0 2px 8px rgb(0 0 0 / .45); translate: -50% -50%; pointer-events: none; }
+.gv-szenen { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px 10px; }
+.sm-wrap .gv-szene { display: flex; flex-direction: column; justify-content: flex-start; align-items: stretch; hyphens: auto; min-width: 0; margin: 0; padding: 0; border: 0; border-radius: 14px; background: none; color: var(--gv-text); font: inherit; font-size: .85rem; font-weight: 500; line-height: 1.3; text-align: left; cursor: pointer; overflow-wrap: anywhere; }
+.gv-szene i { display: block; flex: none; height: 62px; margin-bottom: 7px; border-radius: 14px; background: linear-gradient(120deg, #7b8bd9, #c58bd0); }
+.gv-szene.gv-gewaehlt i { outline: 3px solid var(--gv-text); outline-offset: 2px; }
+.gv-szene .gv-sb-sonnenaufgang { background: linear-gradient(#ffb457, #ff6f5e); }
+.gv-szene .gv-sb-sonnenuntergang { background: linear-gradient(#ff7a3c, #7a2a6b); }
+.gv-szene .gv-sb-kerzenlicht { background: radial-gradient(circle at 50% 70%, #ffd27a, #b4560e); }
+.gv-szene .gv-sb-aurora { background: linear-gradient(120deg, #19e39a, #2f7bff, #8e3bff); }
+.gv-szene .gv-sb-weihnachten { background: linear-gradient(120deg, #d8232a 50%, #128a3c 50%); }
+.gv-szene .gv-sb-schneien { background: linear-gradient(#cfe2ff, #7fa6ea); }
+.gv-szene .gv-sb-sternenhimmel { background: radial-gradient(circle at 30% 35%, #fff 0 3px, #0000 4px), radial-gradient(circle at 70% 60%, #fff 0 2px, #0000 3px), radial-gradient(circle at 52% 22%, #fff 0 1px, #0000 2px), #1b2a66; }
+.gv-szene .gv-sb-feuer { background: linear-gradient(#ffcf3a, #ff4d00 60%, #a31300); }
+.gv-szene .gv-sb-abendrot { background: linear-gradient(#ff9a62, #d6336c); }
+.gv-szene .gv-sb-milchstrasse { background: linear-gradient(150deg, #101844 30%, #8d7bd6 50%, #101844 70%); }
+.gv-szene .gv-sb-himmel { background: linear-gradient(#3f8df0, #d3e9ff); }
+.gv-szene .gv-sb-musik_energie { background: linear-gradient(90deg, #ff2d78, #ffb300, #21c35b, #2f8cff); }
+.gv-meldung { position: fixed; z-index: 20; left: 50%; bottom: 28px; max-width: min(92vw, 640px); padding: 13px 20px; border-radius: 14px; background: #171b26; color: #fff; translate: -50% 0; opacity: 0; pointer-events: none; transition: opacity .2s; }
+.gv-meldung.gv-da { opacity: 1; }
+
+@media (max-width: 640px) {
+	.gv-liste { gap: 16px; }
+	.gv-lage form, .gv-lage form .sm-btn { width: 100% !important; }
+	.sm-wrap dialog.gv-blatt { inset: 40px 0 0 0; width: 100%; height: auto; border-radius: 24px 24px 0 0; }
+}
+@media (prefers-reduced-motion: reduce) { #tab-leuchten *, #tab-leuchten *::before, #tab-leuchten *::after { transition: none !important; } }

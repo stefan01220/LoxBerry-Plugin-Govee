@@ -45,6 +45,7 @@ if (!$gv_gefunden_lib) {
     exit;
 }
 require_once __DIR__ . '/gv_test.php';
+require_once __DIR__ . '/gv_leuchten.php';
 
 $gv_p = gv_paths();
 if ($gv_p['home'] !== '' && is_file($gv_p['home'] . '/libs/phplib/loxberry_system.php')) {
@@ -56,6 +57,7 @@ if ($gv_p['home'] !== '' && is_file($gv_p['home'] . '/libs/phplib/loxberry_syste
  * Klasse sm-active entstehen daraus - vergessen kann man nichts mehr. */
 $gv_reiter = array(
     'settings' => 'REITER.EINSTELLUNGEN',
+    'leuchten' => 'REITER.LEUCHTEN',
     'mqtt'     => null,                    // Eigenname, wird nicht uebersetzt
     'loxone'   => 'REITER.LOXONE',
     'test'     => 'REITER.TEST',
@@ -65,12 +67,18 @@ $gv_reiter = array(
  * lesen kann. Dass er zum Feld darueber und zu den Bereichen weiter unten
  * passt, misst der Reiter Test nach - erzeugter Code waere sauberer und
  * unpruefbar. */
-$gv_muster = '/^tab-(settings|mqtt|loxone|test|log)$/';
+$gv_muster = '/^tab-(settings|leuchten|mqtt|loxone|test|log)$/';
 $gv_tab = 'tab-settings';
 if (isset($_POST['activetab']) && preg_match($gv_muster, (string) $_POST['activetab'])) {
     $gv_tab = (string) $_POST['activetab'];
 } elseif (isset($_GET['form']) && preg_match($gv_muster, 'tab-' . (string) $_GET['form'])) {
     $gv_tab = 'tab-' . (string) $_GET['form'];
+}
+
+/* Vor gv_einmal_lesen(): die laufende Nachfrage darf keine Einmalmeldung verbrauchen. */
+if (isset($_GET['leuchten']) && $_GET['leuchten'] === 'json'
+    && isset($_SERVER['REQUEST_METHOD']) && $_SERVER['REQUEST_METHOD'] === 'GET') {
+    gv_l_json(1, '');
 }
 
 $gv_meldungen = array();
@@ -98,6 +106,9 @@ if ($gv_post) {
     if ($gv_fmt === '' || !hash_equals($gv_fmt, $gv_mit)) {
         $gv_post = false;
         $gv_fehler[] = gv_t('ALLG.FORMULAR_FREMD');
+        if (isset($_POST['leuchte'], $_POST['json'])) {
+            gv_l_json(0, gv_t('ALLG.FORMULAR_FREMD'));
+        }
     }
 }
 
@@ -801,6 +812,20 @@ if ($gv_post && isset($_POST['log_leeren'])) {
     $gv_tab = 'tab-log';
 }
 
+/* ---------------- Reiter Leuchten ---------------- */
+if ($gv_post && isset($_POST['leuchte'])) {
+    list($gv_stand, $gv_text) = gv_l_aktion((string) $_POST['leuchte']);
+    if (isset($_POST['json'])) {
+        gv_l_json($gv_stand, $gv_text);
+    }
+    if ($gv_stand === 1) {
+        $gv_meldungen[] = $gv_text;
+    } else {
+        $gv_fehler[] = $gv_text;
+    }
+    $gv_tab = 'tab-leuchten';
+}
+
 /* ---------------- Reiter Test ---------------- */
 if ($gv_post && isset($_POST['test']) && (string) $_POST['test'] === 'trocken') {
     /* Der Trockenlauf gehoert in den Ausgabeblock, nicht in die Meldungszeile:
@@ -979,6 +1004,7 @@ if ($gv_rahmen) {
 .sm-schritte li { margin: 3px 0; }
 
 </style>
+<link rel="stylesheet" href="gv_leuchten.css?v=<?= (int) @filemtime(__DIR__ . '/gv_leuchten.css') ?>">
 
 <div class="sm-wrap">
 
@@ -1070,6 +1096,8 @@ if ($gv_rahmen) {
 <div class="sm-tabs">
 	<a class="sm-tab<?= $gv_tab === 'tab-settings' ? ' sm-active' : '' ?>" data-ziel="tab-settings"
 	   href="index.php?form=settings"><?= gv_e(gv_t('REITER.EINSTELLUNGEN')) ?></a>
+	<a class="sm-tab<?= $gv_tab === 'tab-leuchten' ? ' sm-active' : '' ?>" data-ziel="tab-leuchten"
+	   href="index.php?form=leuchten"><?= gv_e(gv_t('REITER.LEUCHTEN')) ?></a>
 	<a class="sm-tab<?= $gv_tab === 'tab-mqtt' ? ' sm-active' : '' ?>" data-ziel="tab-mqtt"
 	   href="index.php?form=mqtt">MQTT</a>
 	<a class="sm-tab<?= $gv_tab === 'tab-loxone' ? ' sm-active' : '' ?>" data-ziel="tab-loxone"
@@ -1239,7 +1267,7 @@ for ($gv_i = 0; $gv_i < 8; $gv_i++) {
   <div class="sm-hilfe"><?= gv_t('EINST.H_WARTEZEIT') ?></div>
 </div>
 
-<h2><?= gv_e(gv_t('EINST.H_STEUERUNG')) ?></h2>
+<h2 id="steuerung"><?= gv_e(gv_t('EINST.H_STEUERUNG')) ?></h2>
 <div class="sm-feld">
   <label><input data-role="none" type="checkbox" name="steuerung_ein" value="1"<?= !empty($gv_cfg['steuerung_ein']) ? ' checked' : '' ?>>
   <?= gv_e(gv_t('EINST.L_STEUERUNG')) ?></label>
@@ -1354,6 +1382,11 @@ if ($gv_x3) { ?>
   </form>
 </div>
 <?php } ?>
+</div>
+
+<!-- ================= Reiter: Leuchten ================= -->
+<div class="sm-seite<?= $gv_tab === 'tab-leuchten' ? ' sm-active' : '' ?>" id="tab-leuchten">
+<?php gv_l_seite($gv_fmt, $gv_cfg); ?>
 </div>
 
 <!-- ================= Reiter: MQTT ================= -->
@@ -2222,6 +2255,7 @@ if (class_exists('LBWeb', false) && method_exists('LBWeb', 'loglist_html')) {
 	zeige(<?= json_encode($gv_tab) ?>);
 })();
 </script>
+<script src="gv_leuchten.js?v=<?= (int) @filemtime(__DIR__ . '/gv_leuchten.js') ?>"></script>
 <?php
 if ($gv_rahmen) {
     LBWeb::lbfooter();
