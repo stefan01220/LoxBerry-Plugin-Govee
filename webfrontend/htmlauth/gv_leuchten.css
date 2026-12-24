@@ -1,0 +1,218 @@
+/* Reiter "Leuchten" und das Aussehen der Seite.
+   Der Hausstandard in index.php bleibt, wie er ist; diese Datei wird danach
+   geladen und legt sich darueber. Die Farben kommen aus dem Thema des LoxBerry
+   (design-tokens.css), dahinter steht je ein Wert fuer aeltere Fassungen. */
+.sm-wrap {
+	--gv-text: var(--lb-text, #171b26);
+	--gv-leise: color-mix(in srgb, var(--gv-text) 72%, transparent);
+	--gv-linie: color-mix(in srgb, var(--gv-text) 15%, transparent);
+	--gv-rille: color-mix(in srgb, var(--gv-text) 9%, transparent);
+	--gv-gruen: var(--lb-primary, #6dac20);
+	--gv-warn: #e08a00;
+	--gv-flaeche: linear-gradient(var(--lb-card-bg, #fff), var(--lb-card-bg, #fff));
+	--gv-r: 22px;
+	max-width: 1900px; color: var(--gv-text); font-family: var(--lb-font, system-ui, 'Segoe UI', sans-serif);
+	font-size: 16px; line-height: 1.5;
+}
+.sm-wrap *, .sm-wrap *::before, .sm-wrap *::after { box-sizing: border-box; }
+.sm-wrap :focus-visible { outline: 3px solid var(--gv-gruen); outline-offset: 3px; }
+
+/* ---- Reiter und Statuszeile ---- */
+.sm-wrap .sm-tabs { gap: 6px 30px; margin: 0 0 22px; border-bottom: 1px solid var(--gv-linie); flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+.sm-wrap .sm-tab, .sm-wrap .sm-tab:visited { background: none; border: 0; border-bottom: 3px solid transparent; border-radius: 0; padding: 10px 0 11px;
+	color: var(--gv-leise) !important; font-size: 1rem; font-weight: 500; white-space: nowrap; }
+.sm-wrap .sm-tab:hover { color: var(--gv-text) !important; }
+.sm-wrap .sm-tab.sm-active { background: none; color: var(--gv-text) !important; border-color: var(--gv-gruen); font-weight: 650; }
+.gv-lage { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 28px; margin: 0 0 20px; min-height: 46px; color: var(--gv-leise); }
+.gv-lage > span { display: inline-flex; align-items: center; gap: 9px; }
+.gv-lage strong { color: var(--gv-text); font-weight: 600; }
+.gv-lage form { margin: 0; }
+.gv-lage .gv-alle-aus { margin-left: auto; }
+.gv-punkt { width: 10px; height: 10px; border-radius: 50%; background: #3fa34d; flex: none; }
+.gv-punkt.gv-warn { background: var(--gv-warn); }
+.gv-punkt.gv-schlecht { background: #d33a2c; }
+.sm-wrap .gv-knopf { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; margin: 0; padding: 9px 20px; width: auto;
+	border: 1px solid var(--gv-linie); border-radius: 999px; background: var(--gv-flaeche); color: var(--gv-text) !important;
+	font: 600 1rem/1.25 inherit; font-family: inherit; text-decoration: none !important; cursor: pointer; box-shadow: none; }
+.sm-wrap .gv-knopf:hover { border-color: var(--gv-leise); }
+.sm-wrap .gv-knopf:disabled { opacity: .5; cursor: default; }
+.sm-wrap .gv-knopf.gv-haupt { background: #4a7a12; border-color: #4a7a12; color: #fff !important; }
+
+/* ---- Karten ---- */
+.gv-liste { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 330px), 1fr)); gap: 20px; margin-bottom: 40px; }
+.gv-karte { display: flex; flex-direction: column; overflow: hidden; border: 1px solid var(--gv-linie); border-radius: var(--gv-r); background: var(--gv-flaeche); }
+.gv-buehne { position: relative; height: 148px; background: linear-gradient(#3a4155, #565e74); }
+.gv-an .gv-buehne { background: linear-gradient(#0f1a3a, #2a3566); }
+.gv-weg .gv-buehne { background: linear-gradient(#6d7384, #868c9b); }
+.gv-buehne svg { display: block; width: 100%; height: 100%; }
+.gv-s0, .gv-s1, .gv-s2 { stop-color: var(--licht); }
+.gv-s0 { stop-opacity: .75; } .gv-s1 { stop-opacity: .28; } .gv-s2 { stop-opacity: 0; }
+.gv-kabel { fill: none; stroke: #0b1229; stroke-width: 2.4; }
+.gv-draht { stroke: #0b1229; stroke-width: 1.6; }
+.gv-fassung { fill: #0b1229; }
+.gv-schein, .gv-kern { opacity: 0; transition: opacity .25s; }
+.gv-birne { fill: #fff; opacity: .22; transition: opacity .25s; }
+.gv-an .gv-schein { opacity: var(--staerke); }
+.gv-an .gv-birne { fill: var(--licht); opacity: 1; }
+.gv-an .gv-kern { fill: #fff; opacity: calc(.45 + .45 * var(--staerke)); }
+.gv-unten { display: flex; flex-direction: column; gap: 14px; flex: 1; margin: 0; padding: 16px 18px 18px; }
+.gv-zeile { display: flex; align-items: center; gap: 12px; }
+.gv-zeile > div { flex: 1; min-width: 0; }
+.sm-wrap .gv-name { margin: 0; padding: 0; border: 0; color: var(--gv-text); font-size: 1.22rem; font-weight: 680; line-height: 1.25; letter-spacing: -.01em; overflow-wrap: anywhere; }
+.gv-stand { margin: 0; color: var(--gv-leise); font-size: .93rem; }
+.sm-wrap .gv-schalter { flex: none; display: grid; place-items: center; width: 54px; height: 54px; margin: 0; padding: 0; border: 0; border-radius: 50%;
+	background: var(--gv-rille); color: var(--gv-leise); cursor: pointer; transition: background .2s; }
+.gv-schalter svg { width: 24px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; }
+.sm-wrap .gv-an .gv-schalter, .sm-wrap .gv-an.gv-blatt .gv-schalter { background: var(--licht); color: var(--schrift); }
+.gv-regler { position: relative; height: 48px; border-radius: 15px; background: var(--gv-rille); overflow: hidden; }
+.gv-regler i { position: absolute; inset: 0 auto 0 0; width: calc(var(--wert) * 1%); background: color-mix(in srgb, var(--gv-text) 20%, transparent); }
+.gv-an .gv-regler i { background: var(--licht); }
+.gv-regler b { position: absolute; inset: 0; display: flex; align-items: center; padding: 0 16px; font-size: .95rem; font-weight: 600; pointer-events: none; }
+/* Dieselbe Beschriftung ein zweites Mal, nur ueber dem gefuellten Teil sichtbar: so bleibt sie auf jeder Farbe lesbar. */
+.gv-regler .gv-auf-licht { clip-path: inset(0 calc(100% - var(--wert) * 1%) 0 0); }
+.gv-an .gv-regler .gv-auf-licht { color: var(--schrift); }
+.gv-regler b:not(.gv-auf-licht) { clip-path: inset(0 0 0 calc(var(--wert) * 1%)); }
+.gv-regler span { position: absolute; right: 12px; top: 50%; translate: 0 -50%; min-width: 58px; text-align: center; border-radius: 8px; padding: 1px 8px; background: var(--gv-flaeche), var(--lb-bg, #fff); font-size: .95rem; font-weight: 600; font-variant-numeric: tabular-nums; pointer-events: none; }
+.sm-wrap .gv-regler input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: ew-resize; }
+.gv-regler:focus-within { outline: 3px solid var(--gv-gruen); outline-offset: 3px; }
+.gv-farben { display: flex; align-items: center; gap: 4px; }
+.sm-wrap .gv-tupfer { width: 38px; height: 38px; margin: 0; padding: 4px; border: 2px solid transparent; border-radius: 50%; background: none; cursor: pointer; }
+.gv-tupfer::before { content: ""; display: block; width: 100%; height: 100%; border-radius: 50%; background: var(--c); box-shadow: inset 0 0 0 1px rgb(0 0 0 / .14); }
+.sm-wrap .gv-tupfer.gv-gewaehlt { border-color: var(--gv-text); }
+.sm-wrap .gv-mehr { margin: 0 0 0 auto; min-height: 44px; padding: 10px 0 10px 8px; border: 0; background: none; color: var(--gv-text); font: inherit; font-weight: 600;
+	text-decoration: underline; text-underline-offset: 4px; text-decoration-color: var(--gv-linie); cursor: pointer; }
+.sm-wrap .gv-mehr:hover { text-decoration-color: currentColor; }
+.gv-wegtext, .sm-wrap:not(.gv-js) .gv-js-nur { display: none; }
+.gv-weg .gv-wegtext { display: flex; flex-direction: column; align-items: flex-start; gap: 14px; }
+.gv-weg .gv-js-nur, .gv-weg .gv-schalter { display: none !important; }
+.gv-hinweis { margin: 0; width: 100%; padding: 12px 14px; border-radius: 14px; background: color-mix(in srgb, var(--gv-warn) 14%, transparent); font-size: .95rem; }
+.gv-hinweis.gv-breit { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 24px; margin-bottom: 20px; padding: 14px 18px; }
+.gv-hinweis.gv-breit span { flex: 1 1 280px; }
+.gv-karte :disabled { cursor: default; }
+.gv-tupfer:disabled, .gv-mehr:disabled, .gv-schalter:disabled { opacity: .5; }
+.gv-leer { max-width: 560px; margin: 40px auto 80px; text-align: center; }
+.gv-leer b { font-size: 1.35rem; }
+.gv-leer form { margin: 0 0 16px; }
+.sm-wrap .gv-leer a { color: var(--gv-text); font-weight: 600; text-underline-offset: 4px; }
+.gv-leer p { margin: 8px 0 20px; color: var(--gv-leise); }
+
+/* ---- Bedienfeld ---- */
+.sm-wrap dialog.gv-blatt { position: fixed; inset: 0 0 0 auto; width: min(100%, 480px); height: 100%; max-width: none; max-height: none; margin: 0; padding: 0; border: 0;
+	overflow-y: auto; background: var(--gv-flaeche), var(--lb-bg, #fff); color: var(--gv-text); box-shadow: -20px 0 60px rgb(15 26 58 / .28); }
+dialog.gv-blatt::backdrop { background: rgb(15 26 58 / .45); }
+.gv-blatt .gv-buehne { height: 210px; }
+.sm-wrap .gv-zu { position: absolute; top: 14px; right: 14px; width: 44px; height: 44px; margin: 0; padding: 0; border: 0; border-radius: 50%; background: rgb(15 26 58 / .8); color: #fff; font-size: 1.5rem; line-height: 1; cursor: pointer; }
+.gv-blatt .gv-unten { gap: 26px; padding: 22px 24px 32px; }
+.sm-wrap .gv-blatt .gv-name { font-size: 1.6rem; }
+.sm-wrap .gv-blatt h3 { display: flex; justify-content: space-between; align-items: center; margin: 0 0 10px; color: var(--gv-text); font-size: 1rem; font-weight: 650; }
+.gv-blatt h3 span, .gv-genau { color: var(--gv-leise); font-weight: 500; }
+.gv-genau { display: inline-flex; align-items: center; gap: 10px; font-size: .93rem; cursor: pointer; }
+.sm-wrap .gv-genau input { width: 40px; height: 30px; margin: 0; padding: 0; border: 1px solid var(--gv-linie); border-radius: 8px; background: none; cursor: pointer; }
+.sm-wrap input.gv-weiss { appearance: none; display: block; width: 100%; height: 48px; margin: 0; padding: 0 7px; border: 0; border-radius: 15px; cursor: ew-resize;
+	background: linear-gradient(90deg, var(--k0), var(--k1), var(--k2)); }
+.gv-weiss::-webkit-slider-thumb { appearance: none; width: 34px; height: 34px; border: 4px solid #fff; border-radius: 50%; background: transparent; box-shadow: 0 2px 8px rgb(0 0 0 / .45); }
+.gv-weiss::-moz-range-thumb { width: 26px; height: 26px; border: 4px solid #fff; border-radius: 50%; background: transparent; box-shadow: 0 2px 8px rgb(0 0 0 / .45); }
+.gv-feld { position: relative; height: 150px; border-radius: 15px; cursor: crosshair; touch-action: none;
+	background: linear-gradient(#fff0, #fff), linear-gradient(90deg, red, #ff0, lime, cyan, blue, #f0f, red); }
+.gv-feld i { position: absolute; width: 34px; height: 34px; border: 4px solid #fff; border-radius: 50%; background: var(--licht); box-shadow: 0 2px 8px rgb(0 0 0 / .45); translate: -50% -50%; pointer-events: none; }
+.gv-szenen { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px 10px; }
+.sm-wrap .gv-szene { display: flex; flex-direction: column; justify-content: flex-start; align-items: stretch; hyphens: auto; min-width: 0; margin: 0; padding: 0; border: 0; border-radius: 14px; background: none; color: var(--gv-text); font: inherit; font-size: .85rem; font-weight: 500; line-height: 1.3; text-align: left; cursor: pointer; overflow-wrap: anywhere; }
+.gv-szene i { display: block; flex: none; height: 62px; margin-bottom: 7px; border-radius: 14px; background: linear-gradient(120deg, #7b8bd9, #c58bd0); }
+.gv-szene.gv-gewaehlt i { outline: 3px solid var(--gv-text); outline-offset: 2px; }
+.gv-szene .gv-sb-sonnenaufgang { background: linear-gradient(#ffb457, #ff6f5e); }
+.gv-szene .gv-sb-sonnenuntergang { background: linear-gradient(#ff7a3c, #7a2a6b); }
+.gv-szene .gv-sb-kerzenlicht { background: radial-gradient(circle at 50% 70%, #ffd27a, #b4560e); }
+.gv-szene .gv-sb-aurora { background: linear-gradient(120deg, #19e39a, #2f7bff, #8e3bff); }
+.gv-szene .gv-sb-weihnachten { background: linear-gradient(120deg, #d8232a 50%, #128a3c 50%); }
+.gv-szene .gv-sb-schneien { background: linear-gradient(#cfe2ff, #7fa6ea); }
+.gv-szene .gv-sb-sternenhimmel { background: radial-gradient(circle at 30% 35%, #fff 0 3px, #0000 4px), radial-gradient(circle at 70% 60%, #fff 0 2px, #0000 3px), radial-gradient(circle at 52% 22%, #fff 0 1px, #0000 2px), #1b2a66; }
+.gv-szene .gv-sb-feuer { background: linear-gradient(#ffcf3a, #ff4d00 60%, #a31300); }
+.gv-szene .gv-sb-abendrot { background: linear-gradient(#ff9a62, #d6336c); }
+.gv-szene .gv-sb-milchstrasse { background: linear-gradient(150deg, #101844 30%, #8d7bd6 50%, #101844 70%); }
+.gv-szene .gv-sb-himmel { background: linear-gradient(#3f8df0, #d3e9ff); }
+.gv-szene .gv-sb-musik_energie { background: linear-gradient(90deg, #ff2d78, #ffb300, #21c35b, #2f8cff); }
+.gv-meldung { position: fixed; z-index: 20; left: 50%; bottom: 28px; max-width: min(92vw, 640px); padding: 13px 20px; border-radius: 14px; background: #171b26; color: #fff; translate: -50% 0; opacity: 0; pointer-events: none; transition: opacity .2s; }
+.gv-meldung.gv-da { opacity: 1; }
+
+/* ---- Die uebrigen Reiter ---- */
+.sm-wrap .sm-seite:not(#tab-leuchten) { max-width: 1040px; margin: 0 auto; padding-bottom: 40px; }
+.sm-wrap .sm-seite h2:not(.gv-name) { margin: 36px 0 12px; padding: 0; border: 0; color: var(--gv-text); font-size: 1.35rem; font-weight: 680; letter-spacing: -.01em; }
+.sm-wrap .sm-seite h3 { color: var(--gv-text); font-size: 1.08rem; font-weight: 650; margin-top: 24px; }
+.sm-wrap h4.sm-h4 { color: var(--gv-text); border-color: var(--gv-linie); }
+.sm-wrap .sm-hinweis, .sm-wrap .sm-warnung, .sm-wrap .sm-step { border: 0; border-radius: 16px; padding: 14px 18px; font-size: .95rem; background: var(--gv-rille); }
+.sm-wrap .sm-warnung { background: color-mix(in srgb, var(--gv-warn) 14%, transparent); }
+.sm-wrap .sm-step { background: var(--gv-flaeche); border: 1px solid var(--gv-linie); border-radius: var(--gv-r); padding: 18px 22px; }
+.sm-wrap .sm-hilfe { color: var(--gv-leise); font-size: .93rem; max-width: 72ch; }
+.sm-wrap .sm-legende { color: var(--gv-leise); }
+.sm-wrap .sm-punkt { width: 10px; height: 10px; border-radius: 50%; }
+.sm-wrap .sm-tbl { font-size: .93rem; }
+.sm-wrap .sm-tbl th, .sm-wrap .sm-tbl td { border: 0; border-bottom: 1px solid var(--gv-linie); padding: 9px 10px; }
+.sm-wrap .sm-tbl th { background: none; color: var(--gv-leise); }
+.sm-wrap .sm-mono { background: var(--gv-rille); color: var(--gv-text); }
+.sm-wrap .sm-pre, .sm-wrap .sm-log { background: var(--gv-rille); border: 0; border-radius: 14px; color: var(--gv-text); padding: 14px 16px; }
+.sm-wrap .sm-bild figcaption { color: var(--gv-leise); }
+.sm-wrap .sm-an { color: #2f8f3c; } .sm-wrap .sm-aus { color: #d33a2c; }
+/* Knoepfe: ruhig, die Bedeutung aus der Legende traegt der Punkt davor. */
+.sm-wrap .sm-knopfreihe .sm-btn, .sm-wrap a.sm-btn, .sm-wrap button.sm-btn { min-width: 0; min-height: 44px; gap: 10px; padding: 9px 20px !important; border: 1px solid var(--gv-linie) !important;
+	border-radius: 999px !important; background: var(--gv-flaeche) !important; color: var(--gv-text) !important; font-family: inherit; font-size: 1rem; }
+.sm-wrap .sm-knopfreihe .sm-btn:hover, .sm-wrap .sm-knopfreihe .sm-btn:focus { background: var(--gv-flaeche) !important; color: var(--gv-text) !important; border-color: var(--gv-leise) !important; }
+.sm-wrap .sm-btn::before { content: ""; flex: none; width: 10px; height: 10px; border-radius: 50%; background: #6dac20; }
+.sm-wrap .sm-btn.sm-b-technik::before { background: #546e7a; }
+.sm-wrap .sm-btn.sm-b-aktion::before { background: #e0620d; }
+.sm-wrap .sm-feld { margin: 0; padding: 16px 0; }
+.sm-wrap .sm-feld + .sm-feld { border-top: 1px solid var(--gv-linie); }
+.sm-wrap .sm-feld > label { color: var(--gv-text); font-size: 1rem; font-weight: 600; }
+.sm-wrap .sm-feld input:not([type=checkbox]):not([type=file]), .sm-wrap .sm-feld select, .sm-wrap .sm-feld textarea { max-width: 100%; min-height: 46px; padding: 9px 14px; border: 1px solid var(--gv-linie); border-radius: 12px; }
+.sm-wrap .sm-feld select { padding-right: 38px; }
+.sm-wrap .sm-feld input[type=number] { width: 130px; }
+.sm-wrap .sm-feld input[type=password], .sm-wrap .sm-feld input[type=text]:not([size]) { width: 420px; }
+/* Haken als Schalter; das Feld bleibt eine gewoehnliche Checkbox. */
+.sm-wrap label:has(> input[type=checkbox]) { display: flex !important; width: 100%; max-width: none; align-items: center; justify-content: space-between; flex-direction: row-reverse; gap: 24px; min-height: 40px; }
+.sm-wrap label > input[type=checkbox] { appearance: none; flex: none; position: relative; width: 56px; height: 32px; margin: 0; border: 0; border-radius: 99px; background: #9aa1b1; cursor: pointer; }
+.sm-wrap label > input[type=checkbox]::after { content: ""; position: absolute; top: 4px; left: 4px; width: 24px; height: 24px; border-radius: 50%; background: #fff; transition: left .15s; }
+.sm-wrap label > input[type=checkbox]:checked { background: var(--gv-gruen); }
+.sm-wrap label > input[type=checkbox]:checked::after { left: 28px; }
+.sm-wrap .sm-feld:has(> table) { overflow-x: auto; }
+.sm-wrap .sm-kopie { margin: 4px 0 0; padding: 3px 12px; border: 1px solid var(--gv-linie); border-radius: 999px; background: var(--gv-flaeche); color: var(--gv-text); font: 500 .85rem/1.4 inherit; font-family: inherit; cursor: pointer; }
+.sm-wrap .gv-einspielen { display: flex; flex-direction: column; align-items: flex-start; gap: 14px; width: 100%; margin-top: 12px; }
+.sm-wrap .gv-einspielen label { width: 100%; }
+
+/* ---- Einstellungen: je Leuchte eine Zeile zum Aufklappen ---- */
+.gv-tabelle { margin: 0 0 14px; }
+.gv-tabelle > summary { width: fit-content; padding: 6px 0 12px; font-weight: 600; cursor: pointer; }
+.gv-hilfe { margin: 0 0 14px; color: var(--gv-leise); font-size: .95rem; }
+.gv-hilfe summary { width: fit-content; cursor: pointer; font-weight: 600; }
+.gv-hilfe > div { margin-top: 8px; max-width: 76ch; }
+.gv-geraete { margin: 0 0 12px; padding: 0 22px; border: 1px solid var(--gv-linie); border-radius: var(--gv-r); background: var(--gv-flaeche); }
+.gv-geraet + .gv-geraet, .gv-geraete > .gv-neue { border-top: 1px solid var(--gv-linie); }
+.gv-geraet:first-child, .gv-geraete > .gv-neue:first-child { border-top: 0; }
+.gv-geraet > summary { display: grid; grid-template-columns: 58px minmax(120px, 1.3fr) 1fr 1fr auto; gap: 18px; align-items: center; padding: 14px 0; list-style: none; cursor: pointer; }
+.gv-geraet > summary::-webkit-details-marker { display: none; }
+.gv-geraet > summary small { display: block; color: var(--gv-leise); font-size: .93rem; }
+.gv-geraet > summary > span { overflow-wrap: anywhere; }
+.gv-geraet .gv-leise { color: var(--gv-leise); }
+.gv-geraet .gv-auf { font-weight: 600; text-decoration: underline; text-underline-offset: 4px; text-decoration-color: var(--gv-linie); }
+.gv-geraet summary .gv-buehne { width: 58px; height: 44px; border-radius: 12px; overflow: hidden; }
+.gv-neue > summary { padding: 16px 0; font-weight: 600; cursor: pointer; }
+.gv-gitter { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 16px 18px; padding: 4px 0 22px; }
+.gv-gitter label { display: block; color: var(--gv-leise); font-size: .93rem; font-weight: 550; }
+.sm-wrap .gv-gitter input, .sm-wrap .gv-gitter select { display: block; width: 100%; min-height: 46px; margin-top: 5px; padding: 9px 14px; border: 1px solid var(--gv-linie); border-radius: 12px; }
+.sm-wrap .gv-gitter select { padding-right: 34px; }
+/* Rahmen und jQuery Mobile schneiden seitlich mit "hidden" ab. Das macht sie zu Rollbereichen, und dann
+   haelt nichts am unteren Fensterrand. "clip" schneidet genauso ab, ohne diese Nebenwirkung. */
+:is(.ui-page, .lb-main, .lb-content):has(.gv-speichern) { overflow-x: clip; overflow-y: visible; }
+.sm-wrap .gv-speichern { position: sticky; z-index: 3; bottom: 0; display: flex; justify-content: flex-end; margin: 24px 0 0; padding: 14px 0; background: var(--lb-bg, #fff); border-top: 1px solid var(--gv-linie); }
+.sm-wrap .gv-speichern .sm-btn, .sm-wrap .gv-speichern .sm-btn:hover, .sm-wrap .gv-speichern .sm-btn:focus { background: #4a7a12 !important; border-color: #4a7a12 !important; color: #fff !important; }
+.sm-wrap .gv-speichern .sm-btn::before { display: none; }
+
+@media (max-width: 768px) { .sm-wrap .gv-speichern { bottom: 66px; } }
+@media (max-width: 640px) {
+	.gv-lage { gap: 6px 20px; font-size: .95rem; }
+	.gv-lage .gv-alle-aus, .gv-lage .gv-alle-aus .gv-knopf { width: 100%; }
+	.gv-liste { gap: 16px; }
+	.sm-wrap dialog.gv-blatt { inset: 40px 0 0 0; width: 100%; height: auto; border-radius: 24px 24px 0 0; }
+	.gv-geraete { padding: 0 16px; }
+	.gv-geraet > summary { grid-template-columns: 58px 1fr auto; gap: 14px; }
+	.gv-geraet > summary .gv-neben { display: none; }
+}
+@media (prefers-reduced-motion: reduce) { .sm-wrap *, .sm-wrap *::before, .sm-wrap *::after { transition: none !important; } }

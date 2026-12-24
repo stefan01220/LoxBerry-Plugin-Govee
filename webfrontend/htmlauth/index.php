@@ -45,6 +45,7 @@ if (!$gv_gefunden_lib) {
     exit;
 }
 require_once __DIR__ . '/gv_test.php';
+require_once __DIR__ . '/gv_leuchten.php';
 
 $gv_p = gv_paths();
 if ($gv_p['home'] !== '' && is_file($gv_p['home'] . '/libs/phplib/loxberry_system.php')) {
@@ -55,6 +56,7 @@ if ($gv_p['home'] !== '' && is_file($gv_p['home'] . '/libs/phplib/loxberry_syste
 /* Die Reiter, an EINER Stelle. Leiste, Pruefausdruck und die serverseitige
  * Klasse sm-active entstehen daraus - vergessen kann man nichts mehr. */
 $gv_reiter = array(
+    'leuchten' => 'REITER.LEUCHTEN',
     'settings' => 'REITER.EINSTELLUNGEN',
     'mqtt'     => null,                    // Eigenname, wird nicht uebersetzt
     'loxone'   => 'REITER.LOXONE',
@@ -65,12 +67,19 @@ $gv_reiter = array(
  * lesen kann. Dass er zum Feld darueber und zu den Bereichen weiter unten
  * passt, misst der Reiter Test nach - erzeugter Code waere sauberer und
  * unpruefbar. */
-$gv_muster = '/^tab-(settings|mqtt|loxone|test|log)$/';
-$gv_tab = 'tab-settings';
+$gv_muster = '/^tab-(leuchten|settings|mqtt|loxone|test|log)$/';
+$gv_tab = 'tab-leuchten';
 if (isset($_POST['activetab']) && preg_match($gv_muster, (string) $_POST['activetab'])) {
     $gv_tab = (string) $_POST['activetab'];
 } elseif (isset($_GET['form']) && preg_match($gv_muster, 'tab-' . (string) $_GET['form'])) {
     $gv_tab = 'tab-' . (string) $_GET['form'];
+}
+
+/* Der Reiter Leuchten fragt den Stand laufend nach. Vor allem anderen, damit
+ * diese Nachfrage keine Einmalmeldung verbraucht (gv_einmal_lesen() unten). */
+if (isset($_GET['leuchten']) && $_GET['leuchten'] === 'json'
+    && isset($_SERVER['REQUEST_METHOD']) && $_SERVER['REQUEST_METHOD'] === 'GET') {
+    gv_l_json(1, '');
 }
 
 $gv_meldungen = array();
@@ -98,6 +107,9 @@ if ($gv_post) {
     if ($gv_fmt === '' || !hash_equals($gv_fmt, $gv_mit)) {
         $gv_post = false;
         $gv_fehler[] = gv_t('ALLG.FORMULAR_FREMD');
+        if (isset($_POST['leuchte'], $_POST['json'])) {
+            gv_l_json(0, gv_t('ALLG.FORMULAR_FREMD'));
+        }
     }
 }
 
@@ -801,6 +813,20 @@ if ($gv_post && isset($_POST['log_leeren'])) {
     $gv_tab = 'tab-log';
 }
 
+/* ---------------- Reiter Leuchten ---------------- */
+if ($gv_post && isset($_POST['leuchte'])) {
+    list($gv_stand, $gv_text) = gv_l_aktion((string) $_POST['leuchte']);
+    if (isset($_POST['json'])) {
+        gv_l_json($gv_stand, $gv_text);
+    }
+    if ($gv_stand === 1) {
+        $gv_meldungen[] = $gv_text;
+    } else {
+        $gv_fehler[] = $gv_text;
+    }
+    $gv_tab = 'tab-leuchten';
+}
+
 /* ---------------- Reiter Test ---------------- */
 if ($gv_post && isset($_POST['test']) && (string) $_POST['test'] === 'trocken') {
     /* Der Trockenlauf gehoert in den Ausgabeblock, nicht in die Meldungszeile:
@@ -819,7 +845,8 @@ if ($gv_post && isset($_POST['test']) && (string) $_POST['test'] === 'trocken') 
     } else {
         $gv_fehler[] = $gv_text;
     }
-    $gv_tab = 'tab-test';
+    /* Die Suche laesst sich auch in den Einstellungen anstossen; dort steht ihr Ergebnis. */
+    $gv_tab = (string) $_POST['test'] === 'suche' && $gv_tab === 'tab-settings' ? 'tab-settings' : 'tab-test';
 }
 if ($gv_post && isset($_POST['selbsttest'])) {
     $gv_testausgabe = gv_selbsttest_ausgabe();
@@ -979,6 +1006,7 @@ if ($gv_rahmen) {
 .sm-schritte li { margin: 3px 0; }
 
 </style>
+<link rel="stylesheet" href="gv_leuchten.css?v=<?= (int) @filemtime(__DIR__ . '/gv_leuchten.css') ?>">
 
 <div class="sm-wrap">
 
@@ -991,39 +1019,6 @@ if ($gv_rahmen) {
 <?php if ($gv_hinweise) { ?>
 <div class="sm-warnung"><?= implode('<br>', array_map('gv_e', $gv_hinweise)) ?></div>
 <?php } ?>
-
-<div class="sm-kacheln">
-  <div class="sm-kachel"><?= gv_e(gv_t('ALLG.DIENST')) ?>
-    <b class="<?= $gv_laeuft ? 'sm-an' : 'sm-aus' ?>"><?= $gv_laeuft ? gv_e(gv_t('ALLG.LAEUFT')) : gv_e(gv_t('ALLG.GESTOPPT')) ?></b>
-    <span class="sm-hilfe"><?= $gv_pid ? 'PID ' . (int) $gv_pid : gv_e(gv_t('ALLG.KEINE_PID')) ?></span>
-  </div>
-  <div class="sm-kachel"><?= gv_e(gv_t('ALLG.GERAETE')) ?>
-    <b><?= count($gv_geraete) ?></b>
-    <span class="sm-hilfe"><?php
-      $gv_ok = 0;
-      foreach ($gv_werte as $gv_w) { if (!empty($gv_w['ok'])) { $gv_ok++; } }
-      echo (int) $gv_ok . ' ' . gv_e(gv_t('ALLG.ERREICHBAR'));
-    ?></span>
-  </div>
-  <div class="sm-kachel"><?= gv_e(gv_t('ALLG.LETZTER_ABRUF')) ?>
-<?php $gv_d = gv_dauer($gv_alter); ?>
-    <b><?= $gv_alter < 0 ? '&ndash;' : gv_e($gv_d[0]) ?></b>
-    <span class="sm-hilfe"><?= gv_e($gv_d[1]) ?></span>
-  </div>
-  <!-- Der grosse Wert ist die MQTT-Veroeffentlichung DIESES Plugins (mqtt_ein),
-       der Autostart des Gateways steht klein darunter. Bis 0.9.20 stand hier
-       der Autostart des Gateways; "MQTT ein" las sich, als sende das Plugin,
-       auch wenn es gar nicht veroeffentlichte.
-       Vorbild ZendureSolarFlow 0.9.21 und BatterieBMS 0.9.22. Ohne
-       MQTT-Abschnitt in general.json heisst der Autostart "nicht feststellbar"
-       statt "aus". -->
-  <div class="sm-kachel">MQTT
-    <b class="<?= !empty($gv_cfg['mqtt_ein']) ? 'sm-an' : 'sm-aus' ?>"><?= !empty($gv_cfg['mqtt_ein']) ? gv_e(gv_t('ALLG.EIN')) : gv_e(gv_t('ALLG.AUS')) ?></b>
-    <span class="sm-hilfe"><?= gv_e(sprintf(gv_t('ALLG.KACHEL_MQTT_HILFE'),
-        !$gv_mqtt['gefunden'] ? gv_t('ALLG.NICHT_FESTSTELLBAR')
-        : ($gv_mqtt['autostart'] ? gv_t('ALLG.EIN') : gv_t('ALLG.AUS')))) ?></span>
-  </div>
-</div>
 
 <?php if (!empty($gv_zustand['fehler'])) { ?>
 <div class="sm-warnung"><b><?= gv_e(gv_t('ALLG.LETZTE_STOERUNG')) ?></b>
@@ -1042,32 +1037,13 @@ if ($gv_rahmen) {
 </div>
 <?php } ?>
 
-<?php foreach ($gv_werte as $gv_nr => $gv_w) { ?>
-<div class="sm-hinweis">
-<b><?= gv_e($gv_w['name']) ?></b> (<?= gv_e(gv_t('ALLG.GERAET')) ?> <?= gv_e($gv_nr) ?>,
-<span class="sm-mono"><?= gv_e($gv_w['ip'] !== '' ? $gv_w['ip'] : $gv_w['art']) ?></span>)
-&middot; <?= gv_e(gv_t('ALLG.ZUSTAND')) ?>&#32;
-<b class="<?= !empty($gv_w['an']) ? 'sm-an' : 'sm-aus' ?>"><?= $gv_w['an'] === null ? '&ndash;' : ($gv_w['an'] ? gv_e(gv_t('ALLG.EIN')) : gv_e(gv_t('ALLG.AUS'))) ?></b>
-&middot; <?= gv_e(gv_t('ALLG.HELL')) ?> <?= $gv_w['hell'] === null ? '&ndash;' : gv_e($gv_w['hell']) . ' %' ?>&#32;
-&middot; <?= gv_e(gv_t('ALLG.KELVIN')) ?> <?= empty($gv_w['kelvin']) ? '&ndash;' : gv_e($gv_w['kelvin']) . ' K' ?>&#32;
-&middot; <?= gv_e(gv_t('ALLG.FARBE')) ?>&#32;
-<?php if (!empty($gv_w['hex'])) { ?>
-<span class="sm-mono">#<?= gv_e($gv_w['hex']) ?></span>
-<i style="display:inline-block;width:14px;height:14px;border-radius:3px;border:1px solid #bbb;background:#<?= gv_e($gv_w['hex']) ?>;"></i>
-<?php } else { ?>&ndash;<?php } ?>
-<?php if (empty($gv_w['ok'])) { ?>
-<div class="sm-hilfe"><?= gv_e(gv_t('ALLG.VERALTET')) ?>
-<?php $gv_d = gv_dauer($gv_w['alter']); ?>
-<?= $gv_w['alter'] < 0 ? gv_e(gv_t('ALLG.NIE')) : (gv_e($gv_d[0]) . ' ' . gv_e($gv_d[1])) ?></div>
-<?php } ?>
-</div>
-<?php } ?>
-
 <!-- Reiterleiste: echte Links, JavaScript faengt den Klick ab. So bleibt jeder
      Reiter verlinkbar und Eingaben in anderen Reitern gehen nicht verloren.
      Welcher Reiter offen ist, entscheidet der SERVER - sm-active steht schon
      im ausgelieferten HTML, an der Leiste und am Bereich. -->
 <div class="sm-tabs">
+	<a class="sm-tab<?= $gv_tab === 'tab-leuchten' ? ' sm-active' : '' ?>" data-ziel="tab-leuchten"
+	   href="index.php?form=leuchten"><?= gv_e(gv_t('REITER.LEUCHTEN')) ?></a>
 	<a class="sm-tab<?= $gv_tab === 'tab-settings' ? ' sm-active' : '' ?>" data-ziel="tab-settings"
 	   href="index.php?form=settings"><?= gv_e(gv_t('REITER.EINSTELLUNGEN')) ?></a>
 	<a class="sm-tab<?= $gv_tab === 'tab-mqtt' ? ' sm-active' : '' ?>" data-ziel="tab-mqtt"
@@ -1080,22 +1056,62 @@ if ($gv_rahmen) {
 	   href="index.php?form=log"><?= gv_e(gv_t('REITER.LOG')) ?></a>
 </div>
 
+<!-- Statuszeile: gilt fuer alle Reiter. "MQTT ein" ist die Veroeffentlichung
+     DIESES Plugins (mqtt_ein); steht der Autostart des Gateways auf aus oder
+     ist er nicht feststellbar, steht es dabei. -->
+<?php $gv_st = gv_l_stand(); ?>
+<div class="gv-lage">
+  <span><i class="gv-punkt<?= $gv_laeuft ? '' : ' gv-schlecht' ?>"></i><strong title="<?= $gv_pid ? 'PID ' . (int) $gv_pid : gv_e(gv_t('ALLG.KEINE_PID')) ?>"><?= gv_e(gv_t($gv_laeuft ? 'LEUCHTEN.DIENST_LAEUFT' : 'LEUCHTEN.DIENST_STEHT')) ?></strong></span>
+<?php if (!$gv_laeuft) { ?>
+  <form action="index.php" method="post">
+    <input data-role="none" type="hidden" name="activetab" value="tab-leuchten">
+    <input data-role="none" type="hidden" name="fmt" value="<?= gv_e($gv_fmt) ?>">
+    <button data-role="none" class="gv-knopf" type="submit" name="dienst" value="start"><?= gv_e(gv_t('EINST.K_START')) ?></button>
+  </form>
+<?php } ?>
+<?php if ($gv_st['anzahl'] > 0) { ?>
+  <span class="gv-l-erreichbar"><i class="gv-punkt<?= $gv_st['erreichbar'] < $gv_st['anzahl'] ? ' gv-warn' : '' ?>"></i><strong><?= gv_e($gv_st['t_erreichbar']) ?></strong></span>
+  <span class="gv-l-stand"><?= gv_e($gv_st['t_stand']) ?></span>
+<?php } ?>
+  <span title="<?= gv_e(sprintf(gv_t('ALLG.KACHEL_MQTT_HILFE'), !$gv_mqtt['gefunden'] ? gv_t('ALLG.NICHT_FESTSTELLBAR') : gv_t($gv_mqtt['autostart'] ? 'ALLG.EIN' : 'ALLG.AUS'))) ?>">MQTT <?= gv_e(gv_t(!empty($gv_cfg['mqtt_ein']) ? 'ALLG.EIN' : 'ALLG.AUS')) ?><?php
+    if (!empty($gv_cfg['mqtt_ein']) && (!$gv_mqtt['gefunden'] || !$gv_mqtt['autostart'])) {
+        echo gv_e(' (' . gv_t($gv_mqtt['gefunden'] ? 'LEUCHTEN.GATEWAY_AUS' : 'LEUCHTEN.GATEWAY_UNBEKANNT') . ')');
+    } ?></span>
+<?php if ($gv_st['anzahl'] > 0 && $gv_st['frei'] && $gv_laeuft) { ?>
+  <form class="gv-alle-aus" action="index.php" method="post">
+    <input data-role="none" type="hidden" name="activetab" value="tab-leuchten">
+    <input data-role="none" type="hidden" name="fmt" value="<?= gv_e($gv_fmt) ?>">
+    <button data-role="none" class="gv-knopf" type="submit" name="leuchte" value="alle_aus"><?= gv_e(gv_t('LEUCHTEN.K_ALLE_AUS')) ?></button>
+  </form>
+<?php } ?>
+</div>
+
+<!-- ================= Reiter: Leuchten ================= -->
+<div class="sm-seite<?= $gv_tab === 'tab-leuchten' ? ' sm-active' : '' ?>" id="tab-leuchten">
+<?php gv_l_seite($gv_fmt, $gv_cfg); ?>
+</div>
+
 <!-- ================= Reiter: Einstellungen ================= -->
 <div class="sm-seite<?= $gv_tab === 'tab-settings' ? ' sm-active' : '' ?>" id="tab-settings">
 <div class="sm-hinweis"><?= gv_t('EINST.WAS_IST_DAS') ?></div>
 
 <h2><?= gv_e(gv_t('EINST.H_DIENST')) ?></h2>
-<p class="sm-hilfe"><?= gv_t('EINST.DIENST_ERKLAERUNG') ?></p>
+<details class="gv-hilfe"><summary><?= gv_e(gv_t('LEUCHTEN.WAS_HEISST')) ?></summary><div><?= gv_t('EINST.DIENST_ERKLAERUNG') ?></div></details>
 <div class="sm-legende">
+<?php if (!$gv_laeuft) { ?>
 <span><i class="sm-punkt sm-b-lesen"></i> <?= gv_t('LEGENDE.LESEN') ?></span>
+<?php } else { ?>
 <span><i class="sm-punkt sm-b-aktion"></i> <?= gv_t('LEGENDE.AKTION') ?></span>
+<?php } ?>
 </div>
 <div class="sm-knopfreihe">
+<?php if (!$gv_laeuft) { ?>
   <form action="index.php" method="post">
     <input data-role="none" type="hidden" name="activetab" value="tab-settings">
     <input data-role="none" type="hidden" name="fmt" value="<?= gv_e($gv_fmt) ?>">
     <button data-role="none" class="sm-btn sm-b-lesen" type="submit" name="dienst" value="start"><?= gv_e(gv_t('EINST.K_START')) ?></button>
   </form>
+<?php } else { ?>
   <form action="index.php" method="post">
     <input data-role="none" type="hidden" name="activetab" value="tab-settings">
     <input data-role="none" type="hidden" name="fmt" value="<?= gv_e($gv_fmt) ?>">
@@ -1106,10 +1122,20 @@ if ($gv_rahmen) {
     <input data-role="none" type="hidden" name="fmt" value="<?= gv_e($gv_fmt) ?>">
     <button data-role="none" class="sm-btn sm-b-aktion" type="submit" name="dienst" value="stop"><?= gv_e(gv_t('EINST.K_STOPP')) ?></button>
   </form>
+<?php } ?>
 </div>
 
 <h2><?= gv_e(gv_t('EINST.H_SUCHE')) ?></h2>
-<div class="sm-hinweis"><?= gv_t('EINST.SUCHE_ERKLAERUNG') ?></div>
+<details class="gv-hilfe"><summary><?= gv_e(gv_t('LEUCHTEN.WAS_HEISST')) ?></summary><div><?= gv_t('EINST.SUCHE_ERKLAERUNG') ?></div></details>
+<?php if ($gv_laeuft) { ?>
+<div class="sm-knopfreihe">
+  <form action="index.php" method="post">
+    <input data-role="none" type="hidden" name="activetab" value="tab-settings">
+    <input data-role="none" type="hidden" name="fmt" value="<?= gv_e($gv_fmt) ?>">
+    <button data-role="none" class="gv-knopf" type="submit" name="test" value="suche"><?= gv_e(gv_t('TEST.K_SUCHE')) ?></button>
+  </form>
+</div>
+<?php } ?>
 <?php if (!empty($gv_such['liste'])) { ?>
 <table class="sm-tbl">
 <tr><th><?= gv_e(gv_t('EINST.T_IP')) ?></th><th><?= gv_e(gv_t('EINST.T_SKU')) ?></th>
@@ -1146,53 +1172,72 @@ $gv_cfg = gv_eingaben_ueberlagern($gv_cfg, 'settings'); ?>
     <input data-role="none" type="hidden" name="fmt" value="<?= gv_e($gv_fmt) ?>">
 
 <h2><?= gv_e(gv_t('EINST.H_GERAETE')) ?></h2>
-<div class="sm-hinweis"><?= gv_t('EINST.GERAETE_ERKLAERUNG') ?></div>
-<div class="sm-breit">
-<table class="sm-tbl">
-<tr><th style="width:28px;">#</th><th style="width:44px;"><?= gv_e(gv_t('EINST.T_NR')) ?></th>
-    <th><?= gv_e(gv_t('EINST.T_NAME')) ?></th>
-    <th style="width:90px;"><?= gv_e(gv_t('EINST.T_ART')) ?></th>
-    <th><?= gv_e(gv_t('EINST.T_IP')) ?></th>
-    <th style="width:80px;"><?= gv_e(gv_t('EINST.T_SKU')) ?></th>
-    <th><?= gv_e(gv_t('EINST.T_DEVICE')) ?></th>
-    <th style="width:70px;"><?= gv_e(gv_t('EINST.T_PIXEL')) ?></th>
-    <th style="width:70px;"><?= gv_e(gv_t('EINST.T_KMIN')) ?></th>
-    <th style="width:70px;"><?= gv_e(gv_t('EINST.T_KMAX')) ?></th>
-    <th style="width:110px;"><?= gv_e(gv_t('EINST.T_PT')) ?></th></tr>
+<details class="gv-hilfe"><summary><?= gv_e(gv_t('LEUCHTEN.WAS_HEISST')) ?></summary><div><?= gv_t('EINST.GERAETE_ERKLAERUNG') ?><br><br><?= gv_t('EINST.GERAETE_HILFE') ?></div></details>
+<div class="gv-geraete">
 <?php
+/* Acht Zeilen wie bisher, dieselben Feldnamen in derselben Reihenfolge - das
+ * Speichern haengt daran. Belegte Zeilen stehen einzeln, die freien sammeln
+ * sich unter "Leuchte von Hand hinzufuegen". Auch zugeklappte Felder werden
+ * mitgeschickt. Eine beanstandete Zeile steht offen. */
 $gv_roh = isset($gv_cfg['geraete']) && is_array($gv_cfg['geraete']) ? $gv_cfg['geraete'] : array();
+$gv_frei_offen = false;
 for ($gv_i = 0; $gv_i < 8; $gv_i++) {
     $gv_z = isset($gv_roh[$gv_i]) && is_array($gv_roh[$gv_i]) ? $gv_roh[$gv_i] : array();
     $gv_v = function ($k) use ($gv_z, $gv_i) {
         return gv_eingabe_zeile('g_' . $k, $gv_i, isset($gv_z[$k]) ? (string) $gv_z[$k] : '');
     };
-?>
-<tr>
-<td><?= $gv_i + 1 ?></td>
-<td><input data-role="none" type="hidden" name="g_nr[]" value="<?= gv_e($gv_v('nr')) ?>"><?= $gv_v('nr') !== '' ? (int) $gv_v('nr') : '&ndash;' ?></td>
-<td><input data-role="none" type="text" name="g_name[]"<?= gv_markierung('g_name#' . $gv_i) ?> value="<?= gv_e($gv_v('name')) ?>" size="14"></td>
-<td><select data-role="none" name="g_art[]"<?= gv_markierung('g_art#' . $gv_i) ?>>
+    $gv_bean_z = '';
+    foreach (array('name', 'art', 'ip', 'sku', 'device', 'pixel', 'kmin', 'kmax', 'pt') as $gv_k) {
+        $gv_bean_z .= gv_markierung('g_' . $gv_k . '#' . $gv_i);
+    }
+    $gv_belegt = $gv_v('name') . $gv_v('ip') . $gv_v('sku') . $gv_v('device') !== '';
+    if (!$gv_belegt && !$gv_frei_offen) {
+        $gv_frei_offen = true; ?>
+<details class="gv-neue"><summary><?= gv_e(gv_t('LEUCHTEN.VON_HAND')) ?></summary>
+<?php } ?>
+<details class="gv-geraet"<?= $gv_bean_z !== '' ? ' open' : '' ?>>
+<summary>
+  <?php $gv_mini = array('sku' => strtoupper($gv_v('sku'))); ?>
+  <span class="<?= $gv_belegt ? 'gv-an' : 'gv-ist-aus' ?>" style="--licht:#ffb46b;--staerke:1"><span class="gv-buehne" style="display:block"><?= gv_l_bild($gv_mini, 'gv-m' . $gv_i, 3, 58, 44) ?></span></span>
+  <span><b><?= $gv_belegt ? gv_e($gv_v('name') !== '' ? $gv_v('name') : 'Govee ' . $gv_v('nr')) : gv_e(sprintf(gv_t('LEUCHTEN.FREI'), $gv_i + 1)) ?></b>
+    <small><?= gv_e($gv_v('sku')) ?><?= $gv_v('nr') !== '' ? gv_e(($gv_v('sku') !== '' ? ', ' : '') . sprintf(gv_t('LEUCHTEN.NUMMER'), (int) $gv_v('nr'))) : '' ?></small></span>
+  <span class="gv-neben"><?= gv_e($gv_v('ip')) ?></span>
+  <span class="gv-neben gv-leise"><?= $gv_belegt ? ($gv_v('art') === 'cloud' ? 'Cloud' : 'LAN') : '' ?></span>
+  <span class="gv-auf"><?= gv_e(gv_t($gv_belegt ? 'LEUCHTEN.BEARBEITEN' : 'LEUCHTEN.AUSFUELLEN')) ?></span>
+</summary>
+<div class="gv-gitter">
+<input data-role="none" type="hidden" name="g_nr[]" value="<?= gv_e($gv_v('nr')) ?>">
+<label><?= gv_e(gv_t('EINST.T_NAME')) ?><input data-role="none" type="text" name="g_name[]"<?= gv_markierung('g_name#' . $gv_i) ?> value="<?= gv_e($gv_v('name')) ?>"></label>
+<label><?= gv_e(gv_t('EINST.T_ART')) ?><select data-role="none" name="g_art[]"<?= gv_markierung('g_art#' . $gv_i) ?>>
     <option value="lan"<?= $gv_v('art') !== 'cloud' ? ' selected' : '' ?>>LAN</option>
     <option value="cloud"<?= $gv_v('art') === 'cloud' ? ' selected' : '' ?>>Cloud</option>
-</select></td>
-<td><input data-role="none" type="text" name="g_ip[]"<?= gv_markierung('g_ip#' . $gv_i) ?> value="<?= gv_e($gv_v('ip')) ?>" size="14" placeholder="<?= $gv_i === 0 ? '192.168.1.50' : '' ?>"></td>
-<td><input data-role="none" type="text" name="g_sku[]"<?= gv_markierung('g_sku#' . $gv_i) ?> value="<?= gv_e($gv_v('sku')) ?>" size="7" placeholder="<?= $gv_i === 0 ? 'H61A8' : '' ?>"></td>
-<td><input data-role="none" type="text" name="g_device[]"<?= gv_markierung('g_device#' . $gv_i) ?> value="<?= gv_e($gv_v('device')) ?>" size="18"></td>
-<td><input data-role="none" type="text" name="g_pixel[]"<?= gv_markierung('g_pixel#' . $gv_i) ?> value="<?= gv_e($gv_v('pixel')) ?>" size="3"></td>
-<td><input data-role="none" type="text" name="g_kmin[]"<?= gv_markierung('g_kmin#' . $gv_i) ?> value="<?= gv_e($gv_v('kmin')) ?>" size="4" placeholder="2700"></td>
-<td><input data-role="none" type="text" name="g_kmax[]"<?= gv_markierung('g_kmax#' . $gv_i) ?> value="<?= gv_e($gv_v('kmax')) ?>" size="4" placeholder="6500"></td>
-<td><select data-role="none" name="g_pt[]"<?= gv_markierung('g_pt#' . $gv_i) ?>>
+</select></label>
+<label><?= gv_e(gv_t('EINST.T_IP')) ?><input data-role="none" type="text" name="g_ip[]"<?= gv_markierung('g_ip#' . $gv_i) ?> value="<?= gv_e($gv_v('ip')) ?>" placeholder="192.168.1.50"></label>
+<label><?= gv_e(gv_t('EINST.T_SKU')) ?><input data-role="none" type="text" name="g_sku[]"<?= gv_markierung('g_sku#' . $gv_i) ?> value="<?= gv_e($gv_v('sku')) ?>" placeholder="H61A8"></label>
+<label><?= gv_e(gv_t('EINST.T_DEVICE')) ?><input data-role="none" type="text" name="g_device[]"<?= gv_markierung('g_device#' . $gv_i) ?> value="<?= gv_e($gv_v('device')) ?>"></label>
+<label><?= gv_e(gv_t('EINST.T_PIXEL')) ?><input data-role="none" type="text" inputmode="numeric" name="g_pixel[]"<?= gv_markierung('g_pixel#' . $gv_i) ?> value="<?= gv_e($gv_v('pixel')) ?>"></label>
+<label><?= gv_e(gv_t('EINST.T_KMIN')) ?><input data-role="none" type="text" inputmode="numeric" name="g_kmin[]"<?= gv_markierung('g_kmin#' . $gv_i) ?> value="<?= gv_e($gv_v('kmin')) ?>" placeholder="2700"></label>
+<label><?= gv_e(gv_t('EINST.T_KMAX')) ?><input data-role="none" type="text" inputmode="numeric" name="g_kmax[]"<?= gv_markierung('g_kmax#' . $gv_i) ?> value="<?= gv_e($gv_v('kmax')) ?>" placeholder="6500"></label>
+<label><?= gv_e(gv_t('EINST.T_PT')) ?><select data-role="none" name="g_pt[]"<?= gv_markierung('g_pt#' . $gv_i) ?>>
     <option value="0"<?= $gv_v('pt') !== '1' ? ' selected' : '' ?>><?= gv_e(gv_t('EINST.O_PT_STANDARD')) ?></option>
     <option value="1"<?= $gv_v('pt') === '1' ? ' selected' : '' ?>><?= gv_e(gv_t('EINST.O_PT_PTREAL')) ?></option>
-</select></td>
-</tr>
-<?php } ?>
-</table>
+</select></label>
 </div>
-<div class="sm-hilfe"><?= gv_t('EINST.GERAETE_HILFE') ?></div>
+</details>
+<?php }
+if ($gv_frei_offen) { ?>
+</details>
+<?php } ?>
+</div>
 
 <h2><?= gv_e(gv_t('EINST.H_SZENEN')) ?></h2>
-<div class="sm-hinweis"><?= gv_t('EINST.SZENEN_ERKLAERUNG') ?></div>
+<details class="gv-hilfe"><summary><?= gv_e(gv_t('LEUCHTEN.WAS_HEISST')) ?></summary><div><?= gv_t('EINST.SZENEN_ERKLAERUNG') ?></div></details>
+<?php
+$gv_sz_offen = !empty($gv_cfg['szenen']);
+for ($gv_i = 0; $gv_i < 8; $gv_i++) {
+    $gv_sz_offen = $gv_sz_offen || gv_markierung('s_name#' . $gv_i) . gv_markierung('s_sku#' . $gv_i) . gv_markierung('s_cmd#' . $gv_i) !== '';
+} ?>
+<details class="gv-tabelle"<?= $gv_sz_offen ? ' open' : '' ?>><summary><?= gv_e(gv_t('LEUCHTEN.SZENEN_EINTRAGEN')) ?></summary>
 <div class="sm-breit">
 <table class="sm-tbl">
 <tr><th style="width:28px;">#</th><th style="width:24%;"><?= gv_e(gv_t('EINST.T_SZENE_NAME')) ?></th>
@@ -1221,6 +1266,7 @@ for ($gv_i = 0; $gv_i < 8; $gv_i++) {
 </table>
 </div>
 <div class="sm-hilfe"><?= gv_t('EINST.SZENEN_HILFE') ?></div>
+</details>
 
 <h2><?= gv_e(gv_t('EINST.H_TAKT')) ?></h2>
 <div class="sm-feld">
@@ -1239,7 +1285,7 @@ for ($gv_i = 0; $gv_i < 8; $gv_i++) {
   <div class="sm-hilfe"><?= gv_t('EINST.H_WARTEZEIT') ?></div>
 </div>
 
-<h2><?= gv_e(gv_t('EINST.H_STEUERUNG')) ?></h2>
+<h2 id="steuerung"><?= gv_e(gv_t('EINST.H_STEUERUNG')) ?></h2>
 <div class="sm-feld">
   <label><input data-role="none" type="checkbox" name="steuerung_ein" value="1"<?= !empty($gv_cfg['steuerung_ein']) ? ' checked' : '' ?>>
   <?= gv_e(gv_t('EINST.L_STEUERUNG')) ?></label>
@@ -1298,10 +1344,7 @@ if ($gv_cliste) { ?>
   <div class="sm-hilfe"><?= gv_t('EINST.H_CLOUD_TAKT') ?></div>
 </div>
 
-<div class="sm-legende">
-<span><i class="sm-punkt sm-b-aktion"></i> <?= gv_t('LEGENDE.AKTION_SPEICHERN') ?></span>
-</div>
-<div class="sm-knopfreihe">
+<div class="sm-knopfreihe gv-speichern" title="<?= gv_e(gv_klartext('LEGENDE.AKTION_SPEICHERN')) ?>">
   <button data-role="none" class="sm-btn sm-b-aktion" type="submit"><?= gv_e(gv_t('ALLG.SPEICHERN')) ?></button>
 </div>
 </form>
@@ -1332,7 +1375,7 @@ if ($gv_x3) { ?>
        exit auf; das Zurueckspielen braucht enctype="multipart/form-data".
        Wer beides in ein Formular legt, bekommt entweder keinen Upload oder
        einen Download, der das Speichern verschluckt. -->
-  <form action="index.php" method="post" enctype="multipart/form-data">
+  <form class="gv-einspielen" action="index.php" method="post" enctype="multipart/form-data">
     <input data-role="none" type="hidden" name="activetab" value="tab-settings">
     <input data-role="none" type="hidden" name="fmt" value="<?= gv_e($gv_fmt) ?>">
     <input data-role="none" type="file" name="gv_sicherung" accept=".json">
@@ -2222,6 +2265,7 @@ if (class_exists('LBWeb', false) && method_exists('LBWeb', 'loglist_html')) {
 	zeige(<?= json_encode($gv_tab) ?>);
 })();
 </script>
+<script src="gv_leuchten.js?v=<?= (int) @filemtime(__DIR__ . '/gv_leuchten.js') ?>"></script>
 <?php
 if ($gv_rahmen) {
     LBWeb::lbfooter();
