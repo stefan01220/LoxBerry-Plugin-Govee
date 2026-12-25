@@ -315,7 +315,7 @@ function gv_pruefzeile_reiter()
     }
     preg_match_all('/data-ziel="tab-([a-z]+)"/', $quelle, $ml);
     preg_match_all('/class="sm-seite<\?= \$gv_tab === \x27tab-([a-z]+)\x27/', $quelle, $mb);
-    preg_match('#\$gv_muster = \x27/\^tab-\(([a-z|]+)\)\$/\x27;#', $quelle, $mp);
+    preg_match('#\$gv_muster = \x27/\^tab-\(([a-z|]+)\)(?:\$|\\\\z)/\x27;#', $quelle, $mp);
     $leiste = $ml[1];
     $bereiche = $mb[1];
     $liste = isset($mp[1]) ? explode('|', $mp[1]) : array();
