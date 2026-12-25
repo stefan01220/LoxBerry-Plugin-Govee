@@ -99,7 +99,7 @@ return array(
             'begruendung' => 'Eine LAN-Runde dauert etwa 2 s; oefter abzufragen bringt nichts',
             'titel' => 'Govee Zustand jetzt abrufen (MQTT)', 'kachel' => 'BEFEHL.K_ABRUF', 'quittung' => 'ausgefuehrt',
             'tun' => function ($w, $t) {
-                return gv_befehl_ergebnis(gv_befehl_annehmen(array('aktion' => 'abruf', 'geraet' => 1),
+                return gv_befehl_ergebnis(gv_befehl_annehmen(array('aktion' => 'abruf'),
                     gv_config(false), 'mqtt'));
             }),
     ),

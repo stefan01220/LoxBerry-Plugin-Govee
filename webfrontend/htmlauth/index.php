@@ -13,6 +13,10 @@
  * Kompatibel mit PHP 7.4 und PHP 8.x (LoxBerry 3.x/4.x).
  */
 
+require_once __DIR__ . '/eingaben.php';
+eingaben_pruefen(array('g_art' => 1, 'g_device' => 1, 'g_ip' => 1, 'g_kmax' => 1, 'g_kmin' => 1, 'g_name' => 1, 'g_nr' => 1,
+    'g_pixel' => 1, 'g_pt' => 1, 'g_sku' => 1, 's_cmd' => 1, 's_name' => 1, 's_sku' => 1, 'tts_ziel_art' => 1,
+    'tts_ziel_ein' => 1, 'tts_ziel_laut' => 1, 'tts_ziel_loeschen' => 1, 'tts_ziel_sprache' => 1, 'tts_ziel_wo' => 1));
 error_reporting(E_ALL & ~E_DEPRECATED & ~E_NOTICE);
 
 /* Bibliothek einbinden. Sie liegt unter webfrontend/html/, weil Endpunkt und
@@ -67,7 +71,7 @@ $gv_reiter = array(
  * lesen kann. Dass er zum Feld darueber und zu den Bereichen weiter unten
  * passt, misst der Reiter Test nach - erzeugter Code waere sauberer und
  * unpruefbar. */
-$gv_muster = '/^tab-(settings|leuchten|mqtt|loxone|test|log)$/';
+$gv_muster = '/^tab-(settings|leuchten|mqtt|loxone|test|log)\z/';
 $gv_tab = 'tab-settings';
 if (isset($_POST['activetab']) && preg_match($gv_muster, (string) $_POST['activetab'])) {
     $gv_tab = (string) $_POST['activetab'];
@@ -112,6 +116,10 @@ if ($gv_post) {
     }
 }
 
+$gv_sb = require __DIR__ . '/schaubild_linie.php';
+$gv_sb_felder = '<input data-role="none" type="hidden" name="fmt" value="' . gv_e($gv_fmt) . '"><input data-role="none" type="hidden" name="activetab" value="tab-leuchten">';
+if (!$gv_post_roh) { schaubild_abruf($gv_sb, $gv_sb_felder); }
+
 /* Die Einmalmeldung der vorigen Anfrage - NUR beim GET (U5). Beim POST ist
  * $gv_fehler der Sammler der Eingabepruefung; eine alte Beanstandung
  * verhinderte dort das Speichern. */
@@ -129,7 +137,7 @@ if (!$gv_post_roh) {
 /* ---------------- Vorlage herunterladen ---------------- */
 if ($gv_post && isset($_POST['vorlage'])) {
     $gv_art = (string) $_POST['vorlage'];
-    $gv_nr = (isset($_POST['vorlage_nr']) && preg_match('/^[0-9]{1,2}$/', (string) $_POST['vorlage_nr']))
+    $gv_nr = (isset($_POST['vorlage_nr']) && preg_match('/^[0-9]{1,2}\z/', (string) $_POST['vorlage_nr']))
         ? (int) $_POST['vorlage_nr'] : 1;
     $gv_name = '';
     $gv_inhalt = '';
@@ -406,7 +414,8 @@ if ($gv_post && isset($_POST['speichern'])) {
             }
             $gv_zeile[$gv_f] = (int) $gv_w;
         }
-        if (isset($gv_zeile['kmin'], $gv_zeile['kmax']) && $gv_zeile['kmin'] >= $gv_zeile['kmax']) {
+        $gv_kv = $gv_zeile + gv_regeln()['zeile_vorgabe'];
+        if ($gv_kv['kmin'] >= $gv_kv['kmax']) {
             $gv_fehler[] = sprintf(gv_t('EINST.FEHLER_KELVIN_REIHE'), $gv_i + 1);
             $gv_bean[] = 'g_kmin#' . $gv_i;
             $gv_bean[] = 'g_kmax#' . $gv_i;
@@ -777,6 +786,24 @@ if ($gv_post && isset($_POST['dienst'])) {
     $gv_tab = 'tab-settings';
 }
 
+/* ---------------- Lade-Beanstandungen: angezeigte Werte uebernehmen ---------------- */
+if ($gv_post && sicherung_lade_eingang($_POST) !== '') {
+    $gv_lb = gv_lade_b(false);
+    if (sicherung_lade_eingang($_POST) !== 'ja') {
+        $gv_fehler[] = sicherung_t('K_LADE_HAKEN_FEHLT', $gv_lb);
+    } else {
+        list($gv_ln, $gv_lo, $gv_lw) = gv_lade_uebernehmen();
+        if (!$gv_lw) {
+            $gv_fehler[] = sprintf(gv_t('EINST.FEHLER_SPEICHERN'), $gv_p['config']);
+        } elseif ($gv_ln) {
+            gv_log('Lade-Beanstandungen: angezeigte Werte uebernommen: ' . implode(', ', array_map('sicherung_name', $gv_ln)));
+            $gv_meldungen[] = sprintf(sicherung_t('K_LADE_UEBERNOMMEN', $gv_lb), implode(', ', $gv_ln));
+        }
+        if ($gv_lo) { $gv_fehler[] = sprintf(gv_t('EINST.LADE_SELBST'), implode(', ', $gv_lo)); }
+    }
+    $gv_tab = 'tab-settings';
+}
+
 /* ---------------- Neues Token ---------------- */
 if ($gv_post && isset($_POST['token_neu'])) {
     $gv_cfg = gv_config();
@@ -810,6 +837,13 @@ if ($gv_post && isset($_POST['log_leeren'])) {
         $gv_fehler[] = sprintf(gv_t('EINST.FEHLER_SPEICHERN'), $gv_p['log']);
     }
     $gv_tab = 'tab-log';
+}
+
+/* ---------------- Schaubild (schaubild.php, schaubild_linie.php) ---------------- */
+if ($gv_post && isset($_POST['action']) && $_POST['action'] === 'schaubild') {
+    list($gv_sb_ok, $gv_sb_satz) = schaubild_absenden($gv_sb, $_POST);
+    if ($gv_sb_ok) { $gv_meldungen[] = $gv_sb_satz; } else { $gv_fehler[] = $gv_sb_satz; }
+    $gv_tab = 'tab-leuchten';
 }
 
 /* ---------------- Reiter Leuchten ---------------- */
@@ -871,6 +905,8 @@ if ($gv_post_roh && gv_einmal_schreiben($gv_meldungen, $gv_fehler, $gv_testausga
 
 /* ---------------- Laden ---------------- */
 $gv_cfg = gv_config();
+$gv_lade = gv_lade_beanstandungen();
+gv_lade_melden($gv_lade);
 $gv_geheim = gv_geheim();
 $gv_token = gv_token();
 $gv_geraete = gv_geraete();
@@ -882,10 +918,7 @@ $gv_pid = gv_dienst_pid();
 /* Ob der Dienst laeuft, sagt seine Sperre, nicht die PID-Datei (C3). */
 $gv_laeuft = gv_dienst_laeuft();
 $gv_mqtt = gv_mqtt_zustand();
-$gv_host = isset($_SERVER['HTTP_HOST']) && $_SERVER['HTTP_HOST'] !== ''
-    ? preg_replace('/[^A-Za-z0-9\.\-:]/', '', (string) $_SERVER['HTTP_HOST'])
-    : (gethostname() ?: 'loxberry');
-$gv_basis = 'http://' . $gv_host . '/plugins/' . $gv_p['plugin'] . '/index.php';
+$gv_basis = 'http://' . gv_host() . '/plugins/' . $gv_p['plugin'] . '/index.php';
 $gv_thema = trim((string) $gv_cfg['mqtt_topic'], '/');
 // Nur das Ende lesen, nicht die ganze Datei - siehe gv_log_ende().
 $gv_logzeilen = gv_log_ende($gv_p['log'], 400);
@@ -933,7 +966,14 @@ if ($gv_rahmen) {
     overflow: auto; margin: 8px 0; max-height: 420px; white-space: pre-wrap;
     font-family: Consolas, "Courier New", monospace; }
 .sm-knopfreihe { display: flex; flex-wrap: wrap; gap: 10px; margin: 10px 0 4px; align-items: stretch; }
-.sm-knopfreihe form { margin: 0; display: flex; }
+.sm-knopfreihe form { margin: 0; display: flex; flex-wrap: wrap; gap: 10px; max-width: 100%; }
+.sm-knopfreihe form > label, .sm-knopfreihe form > input { align-self: center; }
+@media (max-width: 640px) {
+    .sm-wrap .sm-knopfreihe .sm-btn, .sm-wrap a.sm-btn, .sm-wrap button.sm-btn { min-width: 0; max-width: 100%; box-sizing: border-box; white-space: normal; flex-shrink: 1; }
+    .sm-wrap select[data-role], .sm-wrap textarea[data-role], .sm-wrap input[data-role] { max-width: 100%; box-sizing: border-box; }
+    .sm-wrap label { white-space: normal; }
+    .sm-wrap code, .sm-wrap .sm-mono { overflow-wrap: anywhere; }
+}
 /* LoxBerry bringt jQuery Mobile mit. Das formatiert JEDES <button> mit eigenem
    Hintergrund UND eigenen Hover-Regeln. Ohne !important steht weisse Schrift
    auf hellgrauem Grund - und beim Ueberfahren weiss auf weiss. */
@@ -1082,7 +1122,7 @@ if ($gv_rahmen) {
 <i style="display:inline-block;width:14px;height:14px;border-radius:3px;border:1px solid #bbb;background:#<?= gv_e($gv_w['hex']) ?>;"></i>
 <?php } else { ?>&ndash;<?php } ?>
 <?php if (empty($gv_w['ok'])) { ?>
-<div class="sm-hilfe"><?= gv_e(gv_t('ALLG.VERALTET')) ?>
+<div class="sm-hilfe"><?= gv_e(gv_t('ALLG.VERALTET')) . ' ' ?>
 <?php $gv_d = gv_dauer($gv_w['alter']); ?>
 <?= $gv_w['alter'] < 0 ? gv_e(gv_t('ALLG.NIE')) : (gv_e($gv_d[0]) . ' ' . gv_e($gv_d[1])) ?></div>
 <?php } ?>
@@ -1111,6 +1151,8 @@ if ($gv_rahmen) {
 <!-- ================= Reiter: Einstellungen ================= -->
 <div class="sm-seite<?= $gv_tab === 'tab-settings' ? ' sm-active' : '' ?>" id="tab-settings">
 <div class="sm-hinweis"><?= gv_t('EINST.WAS_IST_DAS') ?></div>
+<?= sicherung_lade_kasten(gv_lade_b(true), $gv_lade, '<input data-role="none" type="hidden" name="activetab" value="tab-settings">'
+    . '<input data-role="none" type="hidden" name="fmt" value="' . gv_e($gv_fmt) . '">') ?>
 
 <h2><?= gv_e(gv_t('EINST.H_DIENST')) ?></h2>
 <p class="sm-hilfe"><?= gv_t('EINST.DIENST_ERKLAERUNG') ?></p>
@@ -1350,7 +1392,7 @@ if ($gv_cliste) { ?>
 </div>
 <?php /* X-3: gespeicherte Werte, die das eigene Zurueckspielen abweisen wuerde -
          dieselbe Pruefung wie beim Zurueckspielen, nur Namen, nie Werte. */
-$gv_x3 = gv_rueckspiel_befund();
+$gv_x3 = array_diff(gv_rueckspiel_befund(), array_map(function ($x) { return $x['feld']; }, $gv_lade));   // die uebrigen stehen oben im Kasten
 if ($gv_x3) { ?>
 <div class="sm-warnung"><?= sprintf(gv_e(gv_t('EINST.SICH_X3_WARNUNG')), '<span class="sm-mono">' . gv_e(implode(', ', $gv_x3)) . '</span>') ?></div>
 <?php } ?>
@@ -1386,7 +1428,9 @@ if ($gv_x3) { ?>
 
 <!-- ================= Reiter: Leuchten ================= -->
 <div class="sm-seite<?= $gv_tab === 'tab-leuchten' ? ' sm-active' : '' ?>" id="tab-leuchten">
-<?php gv_l_seite($gv_fmt, $gv_cfg); ?>
+<?php gv_l_seite($gv_fmt, $gv_cfg, $gv_basis); ?>
+<h2><?= gv_e(gv_t('SCHAUBILD.REITER')) ?></h2>
+<?= schaubild_reiter_html($gv_sb, $gv_sb_felder) ?>
 </div>
 
 <!-- ================= Reiter: MQTT ================= -->
@@ -1957,9 +2001,10 @@ if ($gv_geraete) {
 <p class="sm-hilfe"><?= gv_t('TEST.EINLEITUNG') ?></p>
 <table class="sm-tbl">
 <tr><th style="width:36px;">&nbsp;</th><th style="width:32%;"><?= gv_e(gv_t('TEST.T_FRAGE')) ?></th><th><?= gv_e(gv_t('TEST.T_BEFUND')) ?></th></tr>
-<?php foreach (gv_pruefungen() as $gv_z) { ?>
+<?php foreach (gv_pruefungen($gv_tab === 'tab-test') as $gv_z) { ?>
 <tr><td style="text-align:center;"><?php
     if (isset($gv_z['uhr'])) { echo uhr_zeichen($gv_z['uhr']); }
+    elseif (isset($gv_z['probe'])) { echo '<span class="gv-probe" data-probe="' . gv_e($gv_z['probe']) . '" style="color:#888;">&#9679;</span>'; }
     elseif ($gv_z['stand'] === 1) { echo '<span class="sm-an">&#10004;</span>'; }
     elseif ($gv_z['stand'] === 0) { echo '<span class="sm-aus">&#10008;</span>'; }
     else { echo '<span style="color:#888;">&#9679;</span>'; }
@@ -2256,6 +2301,7 @@ if (class_exists('LBWeb', false) && method_exists('LBWeb', 'loglist_html')) {
 })();
 </script>
 <script src="gv_leuchten.js?v=<?= (int) @filemtime(__DIR__ . '/gv_leuchten.js') ?>"></script>
+<script src="beschriftung.js?v=<?= (int) @filemtime(__DIR__ . '/beschriftung.js') ?>" defer></script>
 <?php
 if ($gv_rahmen) {
     LBWeb::lbfooter();

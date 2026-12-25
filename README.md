@@ -3,9 +3,39 @@
 Bindet Govee-Leuchten an Loxone an — über das Heimnetz, ohne Cloud, ohne Konto
 und ohne Internet, solange die Leuchte LAN Control beherrscht.
 
-Fassung 0.9.51 · Lizenz MIT · LoxBerry ab 3.0.0 · PHP 7.4 und 8.x
+Fassung 0.9.52 · Lizenz MIT · LoxBerry ab 3.0.0 · PHP 7.4 und 8.x
 
 ---
+
+## Neu in 0.9.52
+
+**Reiter „Leuchten“**
+
+- **Schaubild unter den Karten:** Eine Zeitleiste stellt die letzten 24 Stunden aller Leuchten untereinander. Daneben lassen sich Helligkeit und Farbtemperatur aller Leuchten zusammen ausprobieren, mit der passenden Zeile für Loxone; das Senden ist dort ab Werk aus, der Probelauf nicht. Darunter stehen die letzten 20 Befehle aus Loxone (HTTP und MQTT) und aus diesem Reiter mit ihrem Ergebnis.
+- **Prozentbalken und Segmente malen:** Unter „Mehr“ gibt es für Leuchten im Heimnetz mit eingetragener Pixelzahl zwei neue Bereiche. Beim Prozentbalken zeigt das Bild den Anteil schon beim Ziehen, gesendet wird beim Loslassen. Beim Malen zieht man eine Farbe über die Segmente; daneben steht der Segmenttext zum Ändern von Hand. „Muster senden“ schickt ihn an die Leuchte, „Für Loxone kopieren“ legt den fertigen Befehl in die Zwischenablage, wahlweise für MQTT oder als HTTP-Adresse mit Token. Mehr als 20 Abschnitte nimmt der Befehl nicht an; das steht dann da, bevor etwas gesendet wird.
+- **Bild je Bauform:** Stehlampe (H6072, H6076, H6078), LED-Band (H61…), Lichterkette (H70…, H68…) und sonst eine Leuchtleiste. Ist eine Pixelzahl eingetragen, zeigt das Bild die einzelnen Segmente. Ein Muster meldet die Leuchte nicht zurück: Das Bild zeigt das zuletzt hier gesendete, bis hier eine Farbe, ein Weißton oder eine Szene gewählt oder die Seite neu geladen wird. Ob Pixel 1 bei der Stehlampe unten sitzt, wie gezeichnet, ist nicht gemessen.
+- **24-Stunden-Verlauf je Leuchte:** 96 Viertelstunden mit ein, aus, keine Antwort und nicht abgefragt, Uhrzeit beim Darüberfahren. Der Dienst schreibt ihn in `data/plugins/<ordner>/verlauf.json`, nur wenn sich in der Viertelstunde etwas ändert. An der Abfrage der Leuchten ändert sich nichts.
+- **Behoben – Bedienfeld blieb frei:** Wurde das Schalten gesperrt oder fiel der Dienst aus, während „Mehr“ offen war, ließen sich die Knöpfe dort weiter drücken. Karten, Bedienfeld und Hinweis folgen dem Stand jetzt ohne Neuladen.
+- **Behoben – Weiß-Regler:** Das obere Ende ist jetzt auch erreichbar, wenn der Bereich kein Vielfaches von 50 Kelvin ist.
+
+**Dienst und Einstellungen**
+
+- Die Knöpfe zum Sichern heißen jetzt wie in den anderen Plugins „Einstellungen sichern“ und „Einstellungen zurückspielen“ (bisher „Einstellungen als Datei herunterladen“ und „Zurückspielen“).
+- **Behoben – Befehl konnte mehrfach laufen:** Ließ sich ein Auftrag nicht aus der Warteschlange entfernen, führte ihn der Dienst in jeder Runde wieder aus. Jetzt wird er dann nicht ausgeführt und im Protokoll genannt. Ein Auftrag, der älter als 60 Sekunden ist, gilt auch im laufenden Dienst als verfallen.
+- **Neu – Lade-Beanstandungen wie in den übrigen Plugins:** Steht in der Konfiguration ein Wert außerhalb seines Bereichs, gilt der nächste zulässige; die Datei bleibt, wie sie ist. Der Reiter *Einstellungen* nennt gespeicherten und verwendeten Wert in einem gelben Kasten, der Reiter *Test* zeigt es rot, das Protokoll einmal. „Angezeigte Werte übernehmen“ schreibt sie nur mit gesetztem Haken. Beim Speichern behält ein beanstandetes Feld seinen Wert, wenn es im Formular nicht geändert wurde.
+- **Geändert – Aktionstoken anderer Form:** Ein von Hand eingetragenes Token gilt am Endpunkt weiter und wird gemeldet, wie in den übrigen Plugins. Bis 0.9.51 wies der Endpunkt es ab.
+- **Behoben – K min und K max:** Ist nur eines der beiden Felder ausgefüllt, wird es gegen die Vorgabe des anderen (2700 und 6500 Kelvin) geprüft.
+- **Neu im Reiter *Test*:** Zeilen zur Sprachausgabe, zu den Meldungen an SignalBot, zu den Lade-Beanstandungen, zu den Bildern, zum Segmenttext und zum Verlauf.
+- **Behoben – Adressen zum Abschreiben:** Eine IPv6-Adresse behält ihre eckigen Klammern.
+
+**Installation**
+
+- Scheitert beim Aktualisieren die Sicherung des Datenordners, bleibt kein Merker liegen. Dienst und Deinstallation verlangen `config/system/general.json`, bevor sie einen Ordner als LoxBerry anerkennen. Die Deinstallation hält die Befehlsbrücke nur noch einmal an.
+
+Gemessen auf dem Arbeitsrechner unter PHP 7.4 und 8.4, mit dem echten Dienst gegen vier nachgebildete Leuchten; an echten Leuchten und auf einem LoxBerry nicht gemessen.
+- Beschriftungen sind mit ihrem Eingabefeld verbunden: Ein Klick auf den Text setzt den Cursor in das Feld, und ein Vorleseprogramm nennt es.
+- Kommt ein Eingabewert als Liste statt als Text, antwortet das Plugin mit „400“ und einer Erklärung statt mit einer PHP-Meldung.
+- Reiter *Test*: Ist ein Eintrag der Sprachausgabe ungültig, nennt die Prüfzeile ihn samt Grund. Bisher stand dort nur, dass die Ansage aus ist.
 
 ## Neu in 0.9.51
 
@@ -672,6 +702,8 @@ alle vier bestanden.
 | **Szenen** | 14 aufgezeichnete Szenen für H70C4, H6076 und RGBIC-Streifen, über den nicht dokumentierten `ptReal`-Befehl |
 | **Segmente und Pixel** | zwei Verfahren: *Graffiti* spricht einzelne Pixel an (an der H6076 gemessen), *Bitmaske* ganze Segmente (Form der H70C4) — welches die eigene Leuchte versteht, sagt der Versuch |
 | **Prozentbalken** | „die ersten n Pixel leuchten" — für PV-Leistung, Ladezustand, Programmfortschritt |
+| **Muster malen** | im Reiter *Leuchten* Segmente mit der Maus oder dem Finger färben, senden und den Befehl für Loxone kopieren |
+| **24-Stunden-Verlauf** | je Leuchte ein, aus, keine Antwort und nicht abgefragt in Viertelstunden |
 | **Musikbetrieb** | vier Befehlsgruppen, weil die Form je Modellreihe abweicht |
 | **Cloud** | offizielle Entwicklerschnittstelle mit API-Schlüssel, nur für Geräte ohne LAN Control |
 | **Eigene Szenen** | wer die Befehlsfolge seiner eigenen Leuchte kennt, hinterlegt sie selbst; geprüft wird sie beim Speichern auf Länge und Prüfsumme |
@@ -838,8 +870,8 @@ ausfiel.
     webfrontend/htmlauth/index.php    Oberfläche, sechs Reiter
     webfrontend/htmlauth/gv_leuchten.php  der Reiter Leuchten, daneben sein Stil (.css) und Skript (.js)
     webfrontend/htmlauth/gv_test.php  Selbstprüfung und die Aktionen des Reiters Test
-    templates/lang/language_de.ini    616 Schlüssel
-    templates/lang/language_en.ini    dieselben 616 Schlüssel
+    templates/lang/language_de.ini    1258 Schlüssel
+    templates/lang/language_en.ini    dieselben 1258 Schlüssel
 
 Der Cloud-Schlüssel steht in einer eigenen Datei mit den Rechten 0600, nicht in
 der Konfiguration, die die Oberfläche anzeigt. Sein Wert wird nirgends

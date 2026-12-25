@@ -13,7 +13,8 @@ function gv_pruefzeile($stand, $frage, $antwort)
     return array('stand' => $stand, 'frage' => $frage, 'antwort' => $antwort);
 }
 
-function gv_pruefungen()
+/** $offen: der Reiter Test ist der geoeffnete (nur dann wird ein anderes Plugin gefragt). */
+function gv_pruefungen($offen = false)
 {
     $p = gv_paths();
     $cfg = gv_config();
@@ -193,6 +194,16 @@ function gv_pruefungen()
         $zeilen[] = gv_pruefzeile(0, gv_t('TEST.F_MQTT'), gv_t('TEST.A_MQTT_AUS'));
     }
 
+    $gv_lb = gv_lade_b(true);
+    $gv_la = gv_lade_beanstandungen();
+    $zeilen[] = gv_pruefzeile($gv_la ? 0 : 1, sicherung_t('K_LADE_FRAGE', $gv_lb),
+        $gv_la ? implode(' ', sicherung_lade_saetze($gv_lb, $gv_la)) : sicherung_t('K_LADE_KEINE', $gv_lb));
+
+    list($gv_as, $gv_at) = ansage_pruefzeile(gv_ansage_pruefblock(), $offen, gv_ansage_k());
+    $zeilen[] = gv_pruefzeile($gv_as === 1 || $gv_as === 0 ? $gv_as : -1, gv_t('TEST.F_ANSAGE'), $gv_at);
+    list($gv_ms, $gv_mt) = meld_pruefzeile(gv_meld_block(), gv_meld_bean(), gv_meld_k());
+    $zeilen[] = gv_pruefzeile($gv_ms, gv_t('SIGNALMELDUNG.F_TEST'), gv_e($gv_mt));
+
     /* Cloud: nur die FORM des Schluessels beurteilen, nie seinen Wert zeigen. */
     if (empty($cfg['cloud_ein'])) {
         $zeilen[] = gv_pruefzeile(-1, gv_t('TEST.F_CLOUD'), gv_t('TEST.A_CLOUD_AUS'));
@@ -238,6 +249,11 @@ function gv_pruefungen()
      * vollstaendiges Feld - und hat jedes Formular zum Hochladen sein
      * Dateifeld? Gelesen wird die eigene Datei (gv_pruefzeile_formulare()). */
     $zeilen[] = gv_pruefzeile_formulare();
+    $zeilen[] = gv_pruefzeile_buehne();
+    $zeilen[] = gv_pruefzeile_muster();
+    $zeilen[] = gv_pruefzeile_verlauf();
+    list($gv_sb_ok, $gv_sb_satz) = schaubild_pruefzeile(require __DIR__ . '/schaubild_linie.php');
+    $zeilen[] = gv_pruefzeile($gv_sb_ok ? 1 : 0, gv_t('SCHAUBILD.PRUEFUNG'), gv_e($gv_sb_satz));
 
     $zeilen[] = gv_pruefzeile_reiter();
     $zeilen[] = gv_pruefzeile_themen();
@@ -788,10 +804,10 @@ function gv_test_aktion($aktion)
             if ($werte === null) {
                 return array(0, $meldung);
             }
-            return array(1, sprintf(gv_t('TEST.M_ABRUF'), gv_e($g['name']),
+            return array(1, sprintf(gv_t('TEST.M_ABRUF'), $g['name'],
                 $werte['an'] === null ? '?' : (int) $werte['an'],
                 $werte['hell'] === null ? '?' : (int) $werte['hell'],
-                $werte['kelvin'] === null ? '?' : (int) $werte['kelvin']));
+                $werte['kelvin'] === null ? '?' : (int) $werte['kelvin']) . ' ' . gv_t('TEST.M_ABRUF_EINE'));
 
         case 'ein':
         case 'aus':
@@ -1010,6 +1026,83 @@ function gv_trockenlauf()
     $zeilen[] = '';
     $zeilen[] = gv_t('TEST.TROCKEN_FUSS');
     return array(1, implode("\n", $zeilen));
+}
+
+/** Die Bilder der Leuchten: jede Bauform mit 0, 1, 14 und 200 Pixeln - lesbares SVG, Segmente in Reihe und im Bereich. $bild nur fuer die Eichung. */
+function gv_pruefzeile_buehne($bild = null)
+{
+    if ($bild === null) { $bild = 'gv_l_bild'; }
+    $fehl = array();
+    $n = 0;
+    foreach (array('H6076', 'H61A8', 'H7021', '') as $sku) {
+        foreach (array(0, 1, 14, 200) as $pixel) {
+            $n++;
+            $svg = (string) call_user_func($bild, array('sku' => $sku, 'pixel' => $pixel), 'gv-probe');
+            $wo = ($sku === '' ? '-' : $sku) . '/' . $pixel;
+            $vorher = libxml_use_internal_errors(true);
+            $x = simplexml_load_string($svg);
+            libxml_clear_errors();
+            libxml_use_internal_errors($vorher);
+            preg_match_all('/class="gv-birne[^>]*data-seg="([0-9]+)"/', $svg, $m);
+            $s = array_map('intval', array_values(array_unique($m[1])));
+            $soll = $s;
+            sort($soll);
+            if ($x === false) {
+                $fehl[] = $wo . ' XML';
+            } elseif ($pixel > 1 && (!$s || $s !== $soll || $s[0] !== 0 || end($s) > $pixel - 1 || count($s) < min($pixel, 10))) {
+                $fehl[] = $wo . ' ' . count($s);
+            } elseif ($pixel <= 1 && $s) {
+                $fehl[] = $wo . ' data-seg';
+            }
+        }
+    }
+    return gv_pruefzeile($fehl ? 0 : 1, gv_t('TEST.F_BUEHNE'),
+        $fehl ? sprintf(gv_t('TEST.A_BUEHNE_FEHL'), count($fehl), $n, gv_e(implode(', ', $fehl))) : sprintf(gv_t('TEST.A_BUEHNE_OK'), $n));
+}
+
+/** Der Segmenttext entsteht im Browser. Die Zeile traegt Faelle und Erwartung; gv_leuchten.js rechnet und faerbt sie. */
+function gv_pruefzeile_muster()
+{
+    $voll = array_fill(0, 200, 'ff0000');
+    $bunt = array();
+    for ($i = 0; $i < 200; $i++) { $bunt[] = $i % 2 ? 'ff0000' : '00ff00'; }
+    $faelle = array(
+        array(0, 0, array(), ''),
+        array(1, 0, array('ff0000'), '1:ff0000'),
+        array(14, 0, array('ff0000', 'ff0000', 'ff0000', '', '', '', '00ff00'), '1-3:ff0000,7:00ff00'),
+        array(14, 0, array('000000', '0000ff'), '2:0000ff'),
+        array(14, 0, array('000000', '000000'), '1-2:000000'),
+        array(14, 1, array('000000', '0000ff'), '1:000000,2:0000ff'),
+        array(200, 0, $voll, '1-200:ff0000'),
+        array(200, 1, $voll, '1-16:ff0000'),
+        array(200, 0, $bunt, null),
+    );
+    $schief = 0;
+    foreach ($faelle as $f) {
+        if ($f[3] !== null && $f[3] !== '' && gv_segmente_lesen($f[3], $f[0])[0] === null) { $schief++; }
+    }
+    $z = gv_pruefzeile($schief ? 0 : -1, gv_t('TEST.F_MUSTER'), $schief ? sprintf(gv_t('TEST.A_MUSTER_SCHIEF'), $schief) : gv_t('TEST.A_MUSTER_OFFEN'));
+    if (!$schief) {
+        $z['probe'] = json_encode(array('faelle' => $faelle, 'ok' => sprintf(gv_t('TEST.A_MUSTER_OK'), count($faelle)), 'fehl' => gv_t('TEST.A_MUSTER_FEHL')));
+    }
+    return $z;
+}
+
+/** Der 24-Stunden-Verlauf: rechnet die Fortschreibung an erfundenen Zeiten nach und liest die eigene Datei. */
+function gv_pruefzeile_verlauf($fort = null)
+{
+    if ($fort === null) { $fort = 'gv_verlauf_fort'; }
+    $e = null;
+    foreach (array(array(100, 1), array(100, 4), array(101, 2), array(104, 1)) as $s) { $e = call_user_func($fort, $e, $s[0], $s[1]); }
+    $lang = null;
+    for ($i = 0; $i < 300; $i++) { $lang = call_user_func($fort, $lang, 1000 + $i, 1); }
+    $zurueck = call_user_func($fort, $e, 102, 2);
+    if ($e !== array('bis' => 104, 'z' => '52001') || strlen($lang['z']) !== GV_VERLAUF_ANZAHL || $lang['bis'] !== 1299
+        || $zurueck !== array('bis' => 102, 'z' => '522')) {
+        return gv_pruefzeile(0, gv_t('TEST.F_VERLAUF'), gv_t('TEST.A_VERLAUF_FEHL'));
+    }
+    $n = count(gv_verlauf_lesen());
+    return gv_pruefzeile($n ? 1 : -1, gv_t('TEST.F_VERLAUF'), $n ? sprintf(gv_t('TEST.A_VERLAUF_OK'), $n) : gv_t('TEST.A_VERLAUF_LEER'));
 }
 
 /**

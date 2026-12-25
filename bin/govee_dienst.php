@@ -441,6 +441,8 @@ function gv_abbild_schreiben($treffer, $gefragt)
         'geraete'      => $neu,
     ));
 
+    gv_verlauf_merken($neu, $gefragt, time());
+
     if (!empty($cfg['mqtt_ein'])) {
         /* Der Herzschlag 'ts' aendert sich in jeder Runde und geht deshalb in
          * jeder hinaus, auch waehrend einer Stoerung; alles andere nur, wenn
@@ -835,10 +837,8 @@ function gv_alte_befehle_verwerfen()
     clearstatcache();
     foreach (glob($ordner . '/*.json') ?: array() as $datei) {
         $b = gv_json_lesen($datei);
-        $ts = (isset($b['ts']) && preg_match('/^[0-9]{1,12}$/', (string) $b['ts']))
-            ? (int) $b['ts'] : (int) @filemtime($datei);
-        $alter = $ts > 0 ? $jetzt - $ts : null;
-        if ($alter !== null && $alter <= 60 && $alter >= -5) {
+        $alter = gv_auftrag_alter($b, (int) @filemtime($datei), $jetzt);
+        if (gv_auftrag_frisch($alter)) {
             continue;
         }
         @unlink($datei);
@@ -872,7 +872,22 @@ function gv_alte_warteschlange_raeumen()
     }
 }
 
-/** Die Warteschlange abarbeiten. Harte Obergrenze je Durchlauf. */
+/** Alter eines Auftrags in Sekunden aus seinem ts, sonst aus der Aenderungszeit der Datei; null = unbekannt. */
+function gv_auftrag_alter($b, $mtime, $jetzt)
+{
+    $ts = (isset($b['ts']) && is_scalar($b['ts']) && preg_match('/^[0-9]{1,12}\z/', (string) $b['ts'])) ? (int) $b['ts'] : (int) $mtime;
+    return $ts > 0 ? $jetzt - $ts : null;
+}
+
+function gv_auftrag_frisch($alter)
+{
+    return $alter !== null && $alter <= 60 && $alter >= -5;
+}
+
+/**
+ * Die Warteschlange abarbeiten. Harte Obergrenze je Durchlauf. Ausgefuehrt wird nur ein Auftrag, der sich entfernen
+ * liess - sonst liefe derselbe Befehl in jeder Runde wieder - und der nicht veraltet ist.
+ */
 function gv_warteschlange($horcher)
 {
     $ordner = gv_warteschlange_ordner();
@@ -890,9 +905,20 @@ function gv_warteschlange($horcher)
         }
         $kennung = basename($datei, '.json');
         $b = gv_json_lesen($datei);
-        @unlink($datei);
+        $alter = gv_auftrag_alter($b, (int) @filemtime($datei), time());
+        if (!@unlink($datei)) {
+            gv_log_gebremst('queue_unlink', 'Warteschlange: ' . basename($datei) . ' laesst sich nicht entfernen - der Befehl '
+                . 'wird NICHT ausgefuehrt. Rechte auf ' . $ordner . ' pruefen.', 300);
+            continue;
+        }
         if (!$b) {
             gv_antwort($kennung, 0, 'Der Befehl liess sich nicht lesen.');
+            continue;
+        }
+        if (!gv_auftrag_frisch($alter)) {
+            gv_antwort($kennung, 0, 'Verworfen: veraltet.');
+            gv_log('Warteschlange: Auftrag ' . (isset($b['aktion']) && is_scalar($b['aktion']) ? preg_replace('/[^a-z0-9_]/i', '', (string) $b['aktion']) : '?')
+                . ($alter === null ? ' ohne lesbaren Zeitpunkt' : ' ' . $alter . ' s alt') . ' - VERWORFEN, nicht ausgefuehrt.');
             continue;
         }
         $gv_erg = gv_befehl_ausfuehren($b, $horcher);
@@ -942,7 +968,7 @@ $gv_vv_offen = true;
 
 do {
     if ($gv_vv_offen) {
-        $gv_vv = gv_config_vervollstaendigen();
+        $gv_vv = gv_dienst_pflege();
         $gv_vv_offen = ($gv_vv['stand'] === 'ruht');
     }
     /* bis 0.9.31 hiess dieses Feld $cfg: das LoxBerry-SDK ueberschreibt ein globales $cfg beim ersten Lesen von general.json (Ausfall MGiSmart 01.11.2026). */

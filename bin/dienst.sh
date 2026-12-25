@@ -60,8 +60,8 @@ SELF=$(cd "$(dirname "$(readlink -f "$0")")" && pwd)          # <home>/bin/plugi
 #
 # Zwei Stufen (Regeln/03, Regeln/06; Vorbild Heimkino 1.3.13, ohne Wurzel
 # wie ZendureSolarFlow 0.9.24):
-#   1. $LBHOMEDIR aus der Umgebung, wenn es config/plugins und data/plugins
-#      traegt - am Geraet steht es in /etc/environment, der Cron liest es
+#   1. $LBHOMEDIR aus der Umgebung, wenn es config/plugins, data/plugins und
+#      config/system/general.json traegt - am Geraet steht es in /etc/environment, der Cron liest es
 #      ueber pam_env;
 #   2. aufwaerts suchen, bis ein Verzeichnis config/plugins, data/plugins UND
 #      config/system/general.json traegt (die dritte Bedingung seit dem
@@ -93,7 +93,7 @@ gv_wurzel_suchen() {
 # gebraucht fuer die Gegenprobe "ausdruecklich genannt".
 GV_UMGEBUNG_HOME="${LBHOMEDIR:-}"
 if [ -n "${LBHOMEDIR:-}" ] && [ -d "$LBHOMEDIR/config/plugins" ] \
-   && [ -d "$LBHOMEDIR/data/plugins" ]; then
+   && [ -d "$LBHOMEDIR/data/plugins" ] && [ -f "$LBHOMEDIR/config/system/general.json" ]; then
     LBHOMEDIR=$(cd "$LBHOMEDIR" && pwd -P)
 else
     LBHOMEDIR=$(gv_wurzel_suchen) || LBHOMEDIR=""

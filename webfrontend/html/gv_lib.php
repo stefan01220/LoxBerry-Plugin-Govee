@@ -2,6 +2,7 @@
 require_once __DIR__ . '/sprachausgabe.php';     // Stamm, fuer die Vorgaben der Sprachansagen schon beim ersten Lesen der Konfiguration
 require_once __DIR__ . '/meldung.php';     // Statusmeldungen an SignalBot (seit 0.9.47)
 require_once __DIR__ . '/sicherung.php';         // 0.9.42: gemeinsames Sicherungsmodul (Abschrift der Stammfassung)
+require_once __DIR__ . '/schaubild.php';
 require_once __DIR__ . '/haus_bereiche.php';     // gemeinsame Bereiche unter haus/ (seit 0.9.47, Regeln/07)
 require_once __DIR__ . '/uhrabgleich.php';   // gemeinsames Uhrmodul (Frage 95), Abschrift von Werkzeuge/gemeinsam/uhrabgleich.php
 /**
@@ -155,17 +156,28 @@ if (!function_exists('lb_wurzel_ermitteln')) {
     }
 }
 
-/* Die Wurzel: $LBHOMEDIR, wenn dort config/plugins und data/plugins liegen,
+/* Die Wurzel: $LBHOMEDIR, wenn dort config/plugins, data/plugins und config/system/general.json liegen,
  * sonst die Suche von hier aufwaerts (lb_wurzel_ermitteln, mit general.json).
  * Findet sie nichts, gibt es KEINE Wurzel. Bauart tb_lbhome() aus
  * Spotpreis-Tibber 0.9.19. */
 function gv_lbhome()
 {
     $h = getenv('LBHOMEDIR');
-    if ($h && is_dir($h . '/config/plugins') && is_dir($h . '/data/plugins')) {
+    if ($h && is_dir($h . '/config/plugins') && is_dir($h . '/data/plugins')
+        && is_file($h . '/config/system/general.json')) {
         return rtrim($h, '/');
     }
     return lb_wurzel_ermitteln();
+}
+
+/** Der Rechnername aus HTTP_HOST fuer Adressen zum Abschreiben; eine IPv6-Adresse behaelt ihre Klammern. */
+function gv_host($mit_port = true)
+{
+    $h = isset($_SERVER['HTTP_HOST']) && is_string($_SERVER['HTTP_HOST']) ? $_SERVER['HTTP_HOST'] : '';
+    if (preg_match('/^(\[[0-9A-Fa-f:.]{2,45}\]|[A-Za-z0-9][A-Za-z0-9.\-]{0,252})(:[0-9]{1,5})?\z/', $h, $m)) {
+        return $m[1] . ($mit_port && isset($m[2]) ? $m[2] : '');
+    }
+    return gethostname() ?: 'loxberry';
 }
 
 function gv_paths()
@@ -336,6 +348,7 @@ function gv_vorgaben()
         /* 0.9.40: Haken "Farbe aus einer Lichtsteuerung annehmen" (Befehl loxfarbe, HTTP und MQTT), ab Werk aus.
          * Gilt zusaetzlich zu steuerung_ein und, auf dem MQTT-Weg, zu befehle_mqtt_ein. */
         'loxfarbe_ein' => 0,
+        'schaubild' => schaubild_vorgaben(),
     );
 }
 
@@ -480,12 +493,121 @@ function gv_config($heilen = true)
     }
 
     gv_config_lage($lage);
-    return array_merge(gv_vorgaben(), is_array($daten) ? $daten : array());
+    return gv_config_grenzen(array_merge(gv_vorgaben(), is_array($daten) ? $daten : array()));
 }
 
-function gv_config_speichern($cfg)
+/** Zahlen, Schalter und Geraetewerte in die Grenzen von gv_regeln() bringen; gemeldet wird es ueber gv_lade_beanstandungen(). */
+function gv_config_grenzen(array $cfg)
+{
+    $vorgaben = gv_vorgaben();
+    $r = gv_regeln();
+    foreach ($r['zahlen'] as $k => $g) {
+        $cfg[$k] = is_numeric($cfg[$k]) ? max($g[0], min($g[1], (int) $cfg[$k])) : $vorgaben[$k];
+    }
+    foreach ($r['schalter'] as $k) {
+        $cfg[$k] = empty($cfg[$k]) ? 0 : 1;
+    }
+    if (!is_array($cfg['geraete'])) {
+        $cfg['geraete'] = array();
+    }
+    foreach ($cfg['geraete'] as $i => $z) {
+        if (!is_array($z)) {
+            continue;
+        }
+        foreach ($r['zeile'] as $k => $g) {
+            if (isset($z[$k]) && $z[$k] !== '') {
+                $cfg['geraete'][$i][$k] = is_numeric($z[$k]) ? max($g[0], min($g[1], (int) $z[$k])) : $r['zeile_vorgabe'][$k];
+            }
+        }
+    }
+    return $cfg;
+}
+
+/* Lade-Beanstandungen (Regeln/05, gemeinsames Sicherungsmodul): was beim Laden nicht so gilt, wie es gespeichert ist,
+ * steht gelb im Reiter Einstellungen, rot im Reiter Test und einmal im Protokoll; die Datei bleibt unveraendert. */
+
+/** Die rohen Werte der Konfigurationsdatei, null = keine lesbare Datei. Schreibt nichts. */
+function gv_lade_roh()
 {
     $p = gv_paths();
+    clearstatcache(true, $p['config']);
+    $roh = is_file($p['config']) ? trim((string) @file_get_contents($p['config'])) : '';
+    $d = ($roh !== '' && $roh[0] === '{') ? json_decode($roh, true) : null;
+    return is_array($d) ? $d : null;
+}
+
+/** Die Beschreibung dazu; geheim sind die Sprechtoken (aktionstoken und cloud_key immer). */
+function gv_lade_b($maskiert = true)
+{
+    $b = gv_sicherung_beschreibung();
+    $b['geheim'] = array_map(function ($n) { return 'tts.' . $n; }, ansage_geheim());
+    $b['e'] = $maskiert ? 'gv_e' : function ($s) { return (string) $s; };
+    return $b;
+}
+
+/** Der verwendete Stand: die Konfiguration mit dem Sprach- und dem Meldeblock, wie sie im Betrieb gelten. */
+function gv_lade_verwendet($cfg = null)
+{
+    if (!is_array($cfg)) { $cfg = gv_config(false); }
+    if (array_key_exists('tts', $cfg)) { $cfg['tts'] = gv_tts($cfg); }
+    if (array_key_exists('meldung', $cfg)) { $cfg['meldung'] = gv_meld_block($cfg); }
+    return $cfg;
+}
+
+function gv_lade_beanstandungen($cfg = null, $maskiert = true)
+{
+    $d = gv_lade_roh();
+    if ($d === null) { return array(); }
+    return sicherung_lade_beanstandungen(gv_lade_b($maskiert), $d, gv_lade_verwendet($cfg));
+}
+
+/** Vor dem Schreiben: jedes beanstandete Feld, das $cfg nicht geaendert hat, bekommt seinen Dateiwert zurueck. */
+function gv_lade_behalten(array $cfg)
+{
+    $d = gv_lade_roh();
+    if ($d === null) { return $cfg; }
+    $v = gv_lade_verwendet();
+    list($cfg, ) = sicherung_lade_behalten($cfg, $d, $v, sicherung_lade_beanstandungen(gv_lade_b(false), $d, $v));
+    return $cfg;
+}
+
+/** Knopf "Angezeigte Werte uebernehmen": array(uebernommene Namen, Namen ohne gueltigen Ersatzwert, geschrieben). */
+function gv_lade_uebernehmen()
+{
+    $d = gv_lade_roh();
+    if ($d === null) { return array(array(), array(), true); }
+    $v = gv_lade_verwendet();
+    $b = gv_lade_b(false);
+    list($neu, $namen) = sicherung_lade_uebernehmen_stand($d, $v, sicherung_lade_beanstandungen($b, $d, $v));
+    $offen = array();
+    foreach (sicherung_lade_beanstandungen($b, $neu, $v) as $x) { $offen[] = (string) $x['feld']; }
+    $namen = array_values(array_diff($namen, $offen));
+    return array($namen, $offen, $namen ? gv_config_speichern($neu, false) : true);
+}
+
+/** Einmal je Aenderung ins Protokoll (nur Namen und Gruende, nie Werte). */
+function gv_lade_melden(array $beanst)
+{
+    $d = gv_paths()['datadir'];
+    if ($d === '' || !is_dir($d)) { return; }
+    if (sicherung_lade_melden_faellig($beanst, $d . '/lade_beanstandungen.merk')) {
+        gv_log(sicherung_lade_protokollzeile($beanst));
+    }
+}
+
+/** Dienst: fehlende Einstellungen eintragen, dann die Lade-Beanstandungen einmal melden. */
+function gv_dienst_pflege()
+{
+    $r = gv_config_vervollstaendigen();
+    if ($r['stand'] !== 'ruht') { gv_lade_melden(gv_lade_beanstandungen()); }
+    return $r;
+}
+
+/** $lade_behalten = false beim Zurueckspielen, beim Vervollstaendigen und beim Uebernehmen der angezeigten Werte. */
+function gv_config_speichern($cfg, $lade_behalten = true)
+{
+    $p = gv_paths();
+    if ($lade_behalten && is_array($cfg)) { $cfg = gv_lade_behalten($cfg); }
     if (!gv_json_schreiben($p['config'], $cfg, 0600)) {
         return false;
     }
@@ -541,7 +663,7 @@ function gv_json_leere_objekte($a, $o)
  * - Nur mit LoxBerry-Wurzel (kein Archivmodus), nicht waehrend einer
  *   Aktualisierung (gv_upgrade_marke(), dieselben Grenzen wie dienst.sh).
  * - Nur, wenn govee.json lesbar ist, ein Objekt ist und ein gueltiges, nicht
- *   leeres Aktionstoken traegt (gv_token_gueltig(), dasselbe Merkmal, das
+ *   leeres Aktionstoken traegt (gv_token_da(), dasselbe Merkmal, das
  *   der Endpunkt verlangt). Eine fehlende, leere ("{}") oder kaputte Datei
  *   ist Sache der Selbstheilung in gv_config().
  * - Geschrieben werden die WERTE AUS DER DATEI plus die fehlenden Vorgaben;
@@ -576,7 +698,7 @@ function gv_config_vervollstaendigen()
     $roh = @file_get_contents($p['config']);
     $datei = is_string($roh) ? json_decode($roh, true) : null;
     if (!is_array($datei) || !array_key_exists('aktionstoken', $datei)
-        || !gv_token_gueltig($datei['aktionstoken'])) {
+        || !gv_token_da($datei['aktionstoken'])) {
         return array('stand' => 'ohne_merkwort', 'schluessel' => array());
     }
     // Ein leeres Objekt der Datei ({}) bliebe nach json_decode(..., true) ein leeres Feld und kaeme beim
@@ -592,7 +714,7 @@ function gv_config_vervollstaendigen()
     if (!$fehlend) {
         return array('stand' => 'vollstaendig', 'schluessel' => array());
     }
-    if (!gv_config_speichern($datei)) {
+    if (!gv_config_speichern($datei, false)) {
         gv_log('Konfiguration NICHT vervollstaendigt: govee.json liess sich nicht schreiben ('
             . count($fehlend) . ' fehlende Schluessel).');
         return array('stand' => 'fehler', 'schluessel' => $fehlend);
@@ -685,9 +807,9 @@ function gv_geraete($cfg = null)
             'ip'     => $ip,
             'sku'    => $sku,
             'device' => $device,
-            'pixel'  => isset($g['pixel']) ? max(0, min(200, (int) $g['pixel'])) : 0,
-            'kmin'   => isset($g['kmin']) && $g['kmin'] !== '' ? max(1000, min(10000, (int) $g['kmin'])) : 2700,
-            'kmax'   => isset($g['kmax']) && $g['kmax'] !== '' ? max(1000, min(10000, (int) $g['kmax'])) : 6500,
+            'pixel'  => isset($g['pixel']) && $g['pixel'] !== '' ? (int) $g['pixel'] : 0,
+            'kmin'   => isset($g['kmin']) && $g['kmin'] !== '' ? (int) $g['kmin'] : 2700,
+            'kmax'   => isset($g['kmax']) && $g['kmax'] !== '' ? (int) $g['kmax'] : 6500,
             /* Manche Leuchten gehen nicht mit 'turn' an - das steht seit jeher
              * unter den bekannten Grenzen im README. Fuer sie gibt es den
              * ptReal-Weg (33 01 xx und 33 04 xx), und der lag bis 0.9.8
@@ -771,6 +893,12 @@ function gv_token_gueltig($t)
 {
     return is_string($t)
         && preg_match('/^[' . GV_TOKEN_ZEICHEN . ']{' . GV_TOKEN_LAENGE . '}\z/', $t) === 1;
+}
+
+/** Ein gespeichertes Token anderer Form gilt weiter und wird gemeldet (Regeln/05); "Array" ist der Rest einer Liste, kein Token. */
+function gv_token_da($t)
+{
+    return is_string($t) && trim($t) !== '' && $t !== 'Array';
 }
 
 function gv_token()
@@ -955,6 +1083,64 @@ function gv_zaehler()
     $z = gv_zustand();
     return (isset($z['zaehler']) && is_numeric($z['zaehler']) && (int) $z['zaehler'] >= 0)
         ? ((int) $z['zaehler']) % 1000 : -1;
+}
+
+/* 24-Stunden-Verlauf je Leuchte: 96 Viertelstunden als Kette von Hexziffern, die letzte ist die Viertelstunde 'bis'
+ * (Unixzeit / 900). Bits: 1 ein, 2 aus, 4 keine Antwort, 8 erreichbar ohne Schaltzustand; 0 = nicht gefragt. */
+define('GV_VERLAUF_SLOT', 900);
+define('GV_VERLAUF_ANZAHL', 96);
+
+function gv_verlauf_datei()
+{
+    return gv_paths()['datadir'] . '/verlauf.json';
+}
+
+/** Der gespeicherte Verlauf: Nummer => array('bis', 'z'); Unbrauchbares faellt weg. */
+function gv_verlauf_lesen()
+{
+    $aus = array();
+    foreach (gv_json_lesen(gv_verlauf_datei()) as $nr => $e) {
+        if (is_int($nr) && is_array($e) && isset($e['bis'], $e['z']) && is_int($e['bis']) && is_string($e['z'])
+            && preg_match('/^[0-9a-f]{1,' . GV_VERLAUF_ANZAHL . '}\z/', $e['z'])) {
+            $aus[$nr] = array('bis' => $e['bis'], 'z' => $e['z']);
+        }
+    }
+    return $aus;
+}
+
+/** Eine Messung eintragen. Bei zurueckgestellter Uhr entfallen die Viertelstunden, die jetzt in der Zukunft laegen. */
+function gv_verlauf_fort($e, $slot, $bit)
+{
+    if ($e !== null && $slot < $e['bis']) {
+        $z = (string) substr($e['z'], 0, max(0, strlen($e['z']) - ($e['bis'] - $slot)));
+        $e = $z === '' ? null : array('bis' => $slot, 'z' => $z);
+    }
+    if ($e === null || $slot - $e['bis'] >= GV_VERLAUF_ANZAHL) {
+        return array('bis' => $slot, 'z' => dechex($bit));
+    }
+    if ($slot === $e['bis']) {
+        return array('bis' => $slot, 'z' => substr($e['z'], 0, -1) . dechex(hexdec(substr($e['z'], -1)) | $bit));
+    }
+    $z = $e['z'] . str_repeat('0', $slot - $e['bis'] - 1) . dechex($bit);
+    return array('bis' => $slot, 'z' => substr($z, -GV_VERLAUF_ANZAHL));
+}
+
+/** Nach einer Runde: die gefragten Leuchten eintragen; geschrieben wird nur eine neue Viertelstunde oder ein neuer Zustand darin. */
+function gv_verlauf_merken(array $geraete, array $gefragt, $jetzt)
+{
+    static $v = null;
+    if ($v === null) { $v = gv_verlauf_lesen(); }
+    $neu = array_intersect_key($v, $geraete);
+    $slot = (int) floor($jetzt / GV_VERLAUF_SLOT);
+    foreach ($geraete as $nr => $g) {
+        if (!isset($gefragt[$nr])) { continue; }
+        $bit = empty($g['ok']) ? 4 : (!isset($g['an']) ? 8 : ($g['an'] ? 1 : 2));
+        $neu[$nr] = gv_verlauf_fort(isset($neu[$nr]) ? $neu[$nr] : null, $slot, $bit);
+    }
+    if ($neu !== $v) {
+        $v = $neu;
+        gv_json_schreiben(gv_verlauf_datei(), $neu ?: new stdClass());
+    }
 }
 
 /** Alter des Abbilds in Sekunden, oder -1 wenn es keines gibt. */
@@ -3593,9 +3779,7 @@ function gv_vorlage_lox($nummer = 1)
         return array('', '');
     }
     $p = gv_paths();
-    $host = isset($_SERVER['HTTP_HOST']) && $_SERVER['HTTP_HOST'] !== ''
-        ? preg_replace('/[^A-Za-z0-9\.\-:]/', '', (string) $_SERVER['HTTP_HOST'])
-        : (gethostname() ?: 'loxberry');
+    $host = gv_host();
     $pfad = '/plugins/' . $p['plugin'] . '/index.php?token=' . gv_token()
           . '&aktion=%s&geraet=' . (int) $nummer;
     $name = $g['name'];
@@ -3691,9 +3875,7 @@ function gv_vorlage_eingang($nummer = 1)
         return array('', '');
     }
     $p = gv_paths();
-    $host = isset($_SERVER['HTTP_HOST']) && $_SERVER['HTTP_HOST'] !== ''
-        ? preg_replace('/[^A-Za-z0-9\.\-:]/', '', (string) $_SERVER['HTTP_HOST'])
-        : (gethostname() ?: 'loxberry');
+    $host = gv_host();
     $cmds = array();
     foreach (gv_status_felder($g) as $feld => $info) {
         $cmds[] = array(
@@ -3754,9 +3936,7 @@ function gv_vorlage_eingang_alle()
         return array('', '');
     }
     $p = gv_paths();
-    $host = isset($_SERVER['HTTP_HOST']) && $_SERVER['HTTP_HOST'] !== ''
-        ? preg_replace('/[^A-Za-z0-9\.\-:]/', '', (string) $_SERVER['HTTP_HOST'])
-        : (gethostname() ?: 'loxberry');
+    $host = gv_host();
     $cmds = array();
     foreach ($geraete as $nr => $g) {
         foreach (gv_status_felder($g) as $feld => $info) {
@@ -4695,9 +4875,7 @@ function gv_vorlage_mqtt_befehle($nummer = 1)
     if ($l === null) {
         return array('', '');
     }
-    $host = isset($_SERVER['HTTP_HOST']) && $_SERVER['HTTP_HOST'] !== ''
-        ? preg_replace('/[^A-Za-z0-9\.\-]/', '', preg_replace('/:[0-9]+$/', '', (string) $_SERVER['HTTP_HOST']))
-        : (gethostname() ?: 'loxberry');
+    $host = gv_host(false);
     $port = (int) gv_mqtt_zustand()['udpport'];
     if ($port <= 0) {
         $port = 11884;
@@ -4896,6 +5074,17 @@ function gv_ansage_vorgaben()
     return array('tts' => ansage_werk_block(), 'ansage_regeln' => ansage_regeln_vorgaben(), 'ansage_haken' => array('geraet' => 0, 'konto' => 1), 'meldung' => meld_vorgaben(gv_meld_haken_vorgabe(), gv_meld_haken_vorgabe()), 'ansage_token_herkunft' => array(), 'ansage_aus_datei' => 0);
 }
 
+/** Der Satz, warum ein Schluessel der Sprachansagen nicht gilt (nie ein Wert); ohne Kennung des Moduls der allgemeine Satz. */
+function gv_ansage_warum($k, $w)
+{
+    $g = '';
+    if ($k === 'tts' && is_array($w)) { ansage_wert_pruefen(ansage_sicherung_bereinigen($w), $g, gv_ansage_modi()); }
+    if ($k === 'ansage_regeln' && is_array($w)) { ansage_regeln_wert($w, $g); }
+    if ($g === '') { return gv_t('ANSAGEPLUGIN.M_FEHL'); }
+    $t = ansage_kennung_text($g, gv_ansage_k());
+    return strpos($t, $k . '.') === 0 ? $t : $k . ': ' . $t;
+}
+
 /** Wertpruefung fuer die Sprachansagen: null = nicht meine Schluessel, sonst tauglich ja/nein. */
 function gv_ansage_wert($k, $w)
 {
@@ -5082,7 +5271,7 @@ function gv_ansage_form_html($felder)
     $o[] = '<div class="sm-hilfe">' . $e(gv_t('SIGNALMELDUNG.F_TEST') . ' ' . $meld_lage) . '</div>';
     $o[] = '<div class="sm-knopfreihe"><button data-role="none" class="sm-btn sm-b-aktion" type="submit" name="ansage_speichern" value="1">' . $e(gv_t('ANSAGEPLUGIN.K_SPEICHERN')) . '</button>';
     $o[] = '<button data-role="none" class="sm-btn sm-b-aktion" type="submit" name="ansage_test" value="1">' . $e(gv_t('ANSAGEPLUGIN.K_TEST')) . '</button>';
-    $o[] = '<div class="sm-knopfreihe"><button data-role="none" class="sm-btn sm-b-aktion" type="submit" name="meld_test" value="1">' . $e(gv_t('SIGNALMELDUNG.K_TEST')) . '</button></div>';     // 0.9.47
+    $o[] = '<button data-role="none" class="sm-btn sm-b-aktion" type="submit" name="meld_test" value="1">' . $e(gv_t('SIGNALMELDUNG.K_TEST')) . '</button>';
     // 0.9.34: je Ziel ein Knopf (Bauart Bewaesserung); im selben Formular, das Merkmal fmt reist also mit. Ohne weitere Ziele nichts.
     $o[] = ansage_testknoepfe_html(gv_tts($cfg), $k, array('klasse' => 'sm-btn sm-b-aktion')) . '</div>';
     $o[] = '</form>';
@@ -5371,6 +5560,7 @@ function gv_sicherung_beschreibung()
         'ansage_regeln' => sicherung_block(array_keys(ansage_regeln_vorgaben())) + array('fehlt' => 'behalten'),
         'ansage_haken' => sicherung_block(array('geraet', 'konto')) + array('fehlt' => 'behalten'),
         'meldung'      => meld_sicherung_knoten(gv_ansage_anlaesse(), gv_meld_k()),     // 0.9.47
+        'schaubild'    => schaubild_sicherung_knoten(array('t' => 'gv_t')),
     );
     foreach (gv_spaet_schluessel() as $s) {
         $schluessel[$s] = array('fehlt' => 'behalten');
@@ -5499,7 +5689,7 @@ function gv_sicherung_pruefen($k, $w)
             if (is_array($w)) { ansage_regeln_wert($w, $g); }
             return gv_ansage_grund($k, $g);
         }
-        return $k . ': ' . gv_t('ANSAGEPLUGIN.M_FEHL');
+        return gv_e(gv_ansage_warum((string) $k, $w));
     }
     return gv_sicherung_wert_pruefen($k, $w);
 }
@@ -5520,7 +5710,7 @@ function gv_sicherung_speichern($neu, $jetzt, $r)
     if (!gv_geheim_speichern($g)) {
         return false;
     }
-    if (!gv_config_speichern($neu)) {
+    if (!gv_config_speichern($neu, false)) {
         gv_geheim_speichern($alt);
         return false;
     }
@@ -5570,6 +5760,7 @@ function gv_regeln()
         ),
         'zeile'     => array('pixel' => array(0, 200), 'kmin' => array(1000, 10000),
                              'kmax' => array(1000, 10000)),
+        'zeile_vorgabe' => array('pixel' => 0, 'kmin' => 2700, 'kmax' => 6500),
         'schalter'  => array('mqtt_ein', 'steuerung_ein', 'cloud_ein', 'pt_frei', 'befehle_mqtt_ein', 'loxfarbe_ein'),
     );
 }
@@ -5675,6 +5866,8 @@ function gv_sicherung_wert_pruefen($k, $w)
             return ($w < 0 || $w > 999) ? array(sprintf(gv_t('EINST.FEHLER_BEREICH'), $k, 0, 999)) : array();
         case 'mitschnitt_bis':
             return (is_int($w) && $w >= 0) ? array() : array(sprintf(gv_t('EINST.SICH_W_ZAHL'), $k));
+        case 'schaubild':
+            return array_map(function ($x) { return 'schaubild: ' . schaubild_t($x, array('t' => 'gv_t')); }, schaubild_block_pruefen($w));
         case 'geraete':
             return gv_sicherung_geraete_pruefen($w);
         case 'szenen':
@@ -5757,7 +5950,8 @@ function gv_sicherung_geraete_pruefen($w)
                     gv_t('EINST.T_' . strtoupper($f)), $gr[0], $gr[1]);
             }
         }
-        if ($zahl_gut && isset($z['kmin'], $z['kmax']) && $z['kmin'] >= $z['kmax']) {
+        $kv = $z + $r['zeile_vorgabe'];
+        if ($zahl_gut && $kv['kmin'] >= $kv['kmax']) {
             $m[] = sprintf(gv_t('EINST.FEHLER_KELVIN_REIHE'), $zeile);
         }
         if (isset($z['name']) && is_string($z['name']) && $z['name'] !== '') {

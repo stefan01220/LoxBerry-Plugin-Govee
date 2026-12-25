@@ -54,8 +54,11 @@
  * dieselbe Funktion ruft die Befehlsbruecke (Befehle ueber MQTT).
  */
 
+require_once __DIR__ . '/eingaben.php';
+eingaben_pruefen();
 error_reporting(E_ALL & ~E_DEPRECATED & ~E_NOTICE);
 require_once __DIR__ . '/gv_lib.php';
+schaubild_band_http('aktion', array('geraet', 'wert', 'hex', 'name', 'nr'), array('status', 'liste', 'szenen', 'roh'));
 header('Content-Type: text/plain; charset=utf-8');
 
 /* gv_config(false) liest nur. Der unangemeldete Endpunkt darf nichts
@@ -84,22 +87,19 @@ if (is_string($gv_soll_roh) && $gv_soll_roh === '') {
     echo "Die Plugin-Oberflaeche wurde noch nie geoeffnet - es gibt noch kein Token.\n";
     exit;
 }
-/* Ein gespeichertes Token, das nicht die Form hat, die das Plugin selbst
- * erzeugt, gilt nicht - fail closed (U4). Bis 0.9.22 liess das Zurueckspielen
- * einer Sicherung ein Token als Liste zu; gespeichert stand danach das Wort
- * "Array", und der Endpunkt antwortete auf ?token=Array mit 200
- * (govee_agenten/oberflaeche, Befund 4, S3). */
-if (!gv_token_gueltig($gv_soll_roh)) {
+/* Ein Token anderer Form gilt weiter und wird in der Oberflaeche gemeldet
+ * (Regeln/05). Eine Liste oder ihr Rest, das Wort "Array", gilt nicht. */
+if (!gv_token_da($gv_soll_roh)) {
     http_response_code(403);
     if ($gv_selbsttest) {
         echo "SELFTEST;OK=0;ERR=TOKEN\n";
         exit;
     }
     echo "FEHLER;OK=0;GRUND=TOKEN_UNGUELTIG\n";
-    echo "Das gespeicherte Token hat nicht die Form, die das Plugin erzeugt. Reiter Einbindung in Loxone, Knopf 'Token neu wuerfeln'.\n";
+    echo "Das gespeicherte Token ist unbrauchbar. Reiter Einbindung in Loxone, Knopf 'Token neu wuerfeln'.\n";
     exit;
 }
-if (!hash_equals($gv_soll, $gv_ist)) {
+if (!schaubild_band_frei(hash_equals($gv_soll, $gv_ist))) {
     http_response_code(403);
     if ($gv_selbsttest) {
         echo "SELFTEST;OK=0;ERR=TOKEN\n";

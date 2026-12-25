@@ -16,6 +16,7 @@
 # [upgrade_daten] Argumente des Installers festhalten - unten sichert der gemeinsame Baustein
 # [upgrade_daten] upgrade_daten.sh (neben diesem Skript) den ganzen Datenordner.
 UPGD_ORDNER="$3"; UPGD_WURZEL="$5"
+[ -f "$(dirname "$0")/upgrade_daten.sh" ] || { echo "<FAIL> Der Baustein upgrade_daten.sh fehlt neben $(basename "$0") - das Paket ist unvollstaendig, nichts angefasst."; exit 2; }
 
 ARGV3=$3
 ARGV5=$5
@@ -384,6 +385,8 @@ echo "<OK> preupgrade abgeschlossen."
 # Optionsdatei beim Start neu an, postinstall.sh beide Ordner leer (Regeln/06, Entscheidung des Hausherrn
 # 15.11.2026). Alles andere im Datenordner traegt der Baustein unten ueber das Update.
 UPGD_OHNE="befehle antworten"
+# Scheitert das Sichern, bleibt die bisherige Fassung: der Merker fuer postupgrade.sh geht mit, die Marke entfernt der Baustein.
+upgd_bei_fehler() { rm -f "$MERKER" 2>/dev/null; }
 # [upgrade_daten] Gemeinsamer Baustein (Werkzeuge/gemeinsam/upgrade_daten.sh): den ganzen Datenordner
 # [upgrade_daten] neben den Ordner sichern; misslingt das, bricht die Aktualisierung mit Rueckgabe 2 ab.
 if [ -f "$(dirname "$0")/upgrade_daten.sh" ] && . "$(dirname "$0")/upgrade_daten.sh"; then

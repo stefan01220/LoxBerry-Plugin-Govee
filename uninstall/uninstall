@@ -45,8 +45,8 @@ ARGV5=$5
 PFOLDER="${ARGV3:-govee}"
 BASE="${ARGV5:-$LBHOMEDIR}"
 #
-# Die Wurzel: $5 oder $LBHOMEDIR, wenn dort config/plugins und data/plugins
-# liegen, sonst aufwaerts suchen bis config/system/general.json (Regeln/06).
+# Die Wurzel: $5 oder $LBHOMEDIR, wenn dort config/plugins, data/plugins und
+# config/system/general.json liegen, sonst aufwaerts suchen bis config/system/general.json (Regeln/06).
 # Bis 0.9.20 stand hier als Rueckfall "$SELF/../../.." ohne general.json: in
 # einem fremden Baum loeschte dieses Skript dessen Sicherungen und
 # Datenordner und meldete "Govee-Plugin entfernt" (in WSL gemessen,
@@ -66,7 +66,8 @@ gv_wurzel_suchen() {
     return 1
 }
 SELF=$(cd "$(dirname "$(readlink -f "$0")")" && pwd)
-if [ -z "$BASE" ] || [ ! -d "$BASE/config/plugins" ] || [ ! -d "$BASE/data/plugins" ]; then
+if [ -z "$BASE" ] || [ ! -d "$BASE/config/plugins" ] || [ ! -d "$BASE/data/plugins" ] \
+   || [ ! -f "$BASE/config/system/general.json" ]; then
     BASE=$(gv_wurzel_suchen "$SELF") || BASE=""
 fi
 if [ -z "$BASE" ]; then
@@ -205,15 +206,11 @@ fi
 # Dazu die .alt, die postinstall.sh bei einer Neuinstallation beiseitelegt
 # (Entscheidung 1 vom 29.09.2026).
 # ---------- Befehlsbruecke (Gruppe 3 / MQTT, 0.9.30; Muster vb_g1_bruecke_bau/beispiel/uninstall) ----------
-# 1. anhalten (stop beendet Dienst UND mosquitto_sub, auch ein verwaistes); 2. argumentweise nachzaehlen;
+# 1. angehalten ist sie schon oben (stop beendet Dienst UND mosquitto_sub); 2. argumentweise nachzaehlen;
 # 3. Optionsdateien mit dem Broker-Kennwort ueberschreiben, dann befehle/ entfernen (der Datenordner faellt
 # unten ohnehin) und nachzaehlen.
-BBSH="$BASE/bin/plugins/$PFOLDER/befehlsbruecke.sh"
 BBPHP="$BASE/bin/plugins/$PFOLDER/befehlsbruecke.php"
 BBDIR="$BASE/data/plugins/$PFOLDER/befehle"
-if [ -f "$BBSH" ]; then
-    timeout 40 bash "$BBSH" stop >/dev/null 2>&1
-fi
 bb_rest=0
 for d in /proc/[0-9]*; do
     mapfile -d '' -t a 2>/dev/null < "$d/cmdline" || continue
