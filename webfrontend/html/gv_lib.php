@@ -5,6 +5,7 @@ require_once __DIR__ . '/sicherung.php';         // 0.9.42: gemeinsames Sicherun
 require_once __DIR__ . '/schaubild.php';
 require_once __DIR__ . '/haus_bereiche.php';     // gemeinsame Bereiche unter haus/ (seit 0.9.47, Regeln/07)
 require_once __DIR__ . '/uhrabgleich.php';   // gemeinsames Uhrmodul (Frage 95), Abschrift von Werkzeuge/gemeinsam/uhrabgleich.php
+require_once __DIR__ . '/gesund.php';
 /**
  * Govee - gemeinsame Bibliothek
  *
@@ -370,15 +371,17 @@ function gv_json_lesen($pfad)
  */
 function gv_json_schreiben($pfad, $daten, $rechte = null)
 {
+    $json = json_encode($daten, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+    return $json !== false && gv_datei_schreiben($pfad, $json, $rechte);
+}
+
+function gv_datei_schreiben($pfad, $json, $rechte = null)
+{
     $ordner = dirname($pfad);
     if (!is_dir($ordner) && !@mkdir($ordner, 0775, true) && !is_dir($ordner)) {
         return false;
     }
     $tmp = $pfad . '.tmp.' . getmypid();
-    $json = json_encode($daten, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
-    if ($json === false) {
-        return false;
-    }
     $fh = @fopen($tmp, 'c');
     if ($fh === false) {
         return false;
@@ -730,7 +733,49 @@ function gv_config_vervollstaendigen()
  */
 function gv_geheim()
 {
-    return array_merge(array('cloud_key' => ''), gv_json_lesen(gv_paths()['geheim']));
+    $zweit = gv_geheim_holbar();
+    return array_merge(array('cloud_key' => ''), $zweit === null ? gv_json_lesen(gv_paths()['geheim']) : json_decode($zweit, true));
+}
+
+/** Inhalt der Zweitschrift, wenn geheim.json fehlt, leer oder beschaedigt ist, sonst null. Ein geleerter Schluessel ist Absicht. */
+function gv_geheim_holbar()
+{
+    $p = gv_paths();
+    clearstatcache();
+    if (is_file($p['geheim'])) {
+        $roh = @file_get_contents($p['geheim']);
+        $d = json_decode((string) $roh, true);
+        if ($roh === false || (is_array($d) && array_key_exists('cloud_key', $d))) {
+            return null;
+        }
+    }
+    $zweit = is_file($p['geheim_sicherung']) ? (string) @file_get_contents($p['geheim_sicherung']) : '';
+    $z = json_decode($zweit, true);
+    return is_array($z) && isset($z['cloud_key']) && is_string($z['cloud_key']) && trim($z['cloud_key']) !== '' ? $zweit : null;
+}
+
+/** Nur fuer die angemeldete Seite: geheim.json Byte fuer Byte aus der Zweitschrift zurueckholen. */
+function gv_geheim_heilen()
+{
+    $zweit = gv_geheim_holbar();
+    if ($zweit === null || gv_upgrade_marke()[1] === 1) {
+        return;
+    }
+    $f = gv_paths()['geheim'];
+    $alt = is_file($f) ? trim((string) @file_get_contents($f), " \t\r\n") : '';
+    $daneben = '';
+    if (!in_array($alt, array('', '{}', '[]'), true)) {
+        if (!@rename($f, $f . '.kaputt')) {
+            return;
+        }
+        @chmod($f . '.kaputt', 0600);
+        $daneben = ' Die beschaedigte Datei liegt als ' . basename($f) . '.kaputt daneben.';
+    }
+    if (gv_datei_schreiben($f, $zweit, 0600)) {
+        gv_log('Der Cloud-Schluessel (' . basename($f) . ') wurde aus der Zweitschrift wiederhergestellt.' . $daneben);
+    } else {
+        gv_log_gebremst('geheim_heilen', 'Der Cloud-Schluessel (' . basename($f) . ') liess sich nicht aus der Zweitschrift wiederherstellen.' . $daneben);
+    }
 }
 
 /* 0.9.42: Wer geheim.json schreibt, zieht die Zweitschrift neben dem Konfigordner mit (Regeln/05, Zweitschrift und
@@ -746,6 +791,9 @@ function gv_geheim_speichern($g)
         return false;
     }
     if (!gv_json_schreiben($p['geheim_sicherung'], $g, 0600)) {
+        if (trim((string) $g['cloud_key']) === '' && !@unlink($p['geheim_sicherung'])) {
+            @file_put_contents($p['geheim_sicherung'], '');     // ein geloeschter Schluessel darf dort nicht stehen bleiben
+        }
         gv_log_gebremst('zweitschrift_geheim', 'Die Zweitschrift ' . $p['geheim_sicherung']
             . ' liess sich nicht schreiben; der Cloud-Schluessel selbst ist gespeichert.');
     }
@@ -1345,9 +1393,11 @@ function gv_dienst_laeuft()
     return (!$frei && $blockiert) ? 1 : 0;
 }
 
+/** 1 = soll laufen; auch nach einem gescheiterten Start, vor dem es soll_laufen noch nicht gab (bin/dienst.sh). */
 function gv_dienst_soll()
 {
-    return is_file(gv_paths()['datadir'] . '/soll_laufen') ? 1 : 0;
+    $d = gv_paths()['datadir'];
+    return is_file($d . '/soll_laufen') || is_file($d . '/start_gescheitert') ? 1 : 0;
 }
 
 /**
@@ -1392,12 +1442,21 @@ function gv_upgrade_marke()
     return array(1, 1, max(0, $alter));
 }
 
+/** Unter der Update-Marke: der Satz fuer die Seite, sonst ''. */
+function gv_dienst_sperre($befehl = 'restart')
+{
+    $p = gv_paths();
+    return gesund_dienst_sperre($p['home'], $p['plugin'], $befehl);
+}
+
 /** $befehl ist 'start', 'stop' oder 'restart'. Rueckgabe: array(ok, Ausgabe) */
 function gv_dienst($befehl)
 {
     if (!in_array($befehl, array('start', 'stop', 'restart'), true)) {
         return array(0, 'Unbekannter Befehl.');
     }
+    $sperre = gv_dienst_sperre($befehl);
+    if ($sperre !== '') { return array(0, $sperre); }
     $skript = gv_paths()['bindir'] . '/dienst.sh';
     if (!is_file($skript)) {
         return array(0, 'dienst.sh nicht gefunden: ' . $skript);
@@ -3092,7 +3151,7 @@ function gv_mqtt_zustand()
     };
     return array(
         'gefunden'   => 1,
-        'autostart'  => in_array((string) $hol('Gatewayautostart', 'gatewayautostart'), array('1', 'true'), true) ? 1 : 0,
+        'autostart'  => gesund_autostart($hol('Gatewayautostart', 'gatewayautostart')) ? 1 : 0,
         /* Die FASSUNG des MQTT-Gateways, ab Werk 1. Sie entscheidet, was der
          * Anwender eintragen muss: unter V1 jedes Thema von Hand, ab V2
          * erscheint die Themengruppe von selbst in den Subscriptions.
@@ -4105,11 +4164,21 @@ function gv_mqtt_hakenliste($nr = 1, $mit_dienst = null)
     return $aus;
 }
 
+/** Die Haken fuer Gateway V2 aller eingerichteten Leuchten; die Themen des Dienstes nur bei der ersten. */
+function gv_v2_haken_soll()
+{
+    $soll = array();
+    foreach (array_keys(gv_geraete(gv_config(false))) ?: array(1) as $i => $nr) {
+        foreach (gv_mqtt_hakenliste($nr, $i === 0) as $z) {
+            $soll[] = array('thema' => $z[0], 'name' => $z[1], 'noncached' => (bool) $z[4]);
+        }
+    }
+    return $soll;
+}
+
 /**
- * Stehen unter Gateway V2 die Haken? Gelesen wird config/system/subscriptions.json (Subscriptions[].Id je Thema,
- * Noncached; Form wie Robonect 1.1.24, Spotpreis aWATTar 1.2.38). Rueckgabe array(1|0|2, Text): 1 alle Datenpunkte
- * der Hakenliste (alle eingerichteten Leuchten) angehakt und die Noncached-Themen so markiert; 0 es fehlt etwas;
- * 2 nicht feststellbar oder Gateway V1.
+ * Stehen unter Gateway V2 die Haken (config/system/subscriptions.json)? Rueckgabe array(1|0|2, Text): 1 alle Datenpunkte
+ * der Hakenliste angehakt und die Noncached-Themen so markiert; 0 es fehlt etwas; 2 nicht feststellbar oder Gateway V1.
  */
 function gv_mqtt_v2_haken_lage()
 {
@@ -4121,57 +4190,22 @@ function gv_mqtt_v2_haken_lage()
     if ((int) $m['fassung'] < 2) {
         return array(2, gv_t('TEST.A_V2_V1'));
     }
-    $d = json_decode((string) @file_get_contents($p['home'] . '/config/system/subscriptions.json'), true);
-    if (!is_array($d)) {
+    $abo = gesund_abos(gesund_json($p['home'] . '/config/system/subscriptions.json'));
+    if ($abo === null) {
         return array(2, gv_t('TEST.A_V2_UNKLAR'));
     }
-    $liste = array();
-    foreach (array('Subscriptions', 'subscriptions') as $s) {
-        if (isset($d[$s]) && is_array($d[$s])) {
-            $liste = $d[$s];
-            break;
-        }
-    }
-    $abo = array();
-    foreach ($liste as $e) {
-        if (!is_array($e)) {
-            continue;
-        }
-        $id = '';
-        foreach (array('Id', 'id', 'Topic', 'topic') as $k) {
-            if (isset($e[$k]) && is_string($e[$k])) {
-                $id = $e[$k];
-                break;
-            }
-        }
-        if ($id === '') {
-            continue;
-        }
-        $nc = false;
-        foreach (array('Noncached', 'noncached') as $k) {
-            if (isset($e[$k])) {
-                $nc = ($e[$k] === true || in_array(strtolower(trim((string) $e[$k])), array('1', 'true', 'yes', 'on'), true));
-            }
-        }
-        $abo[$id] = $nc;
-    }
-    $nummern = gv_geraete() ? array_keys(gv_geraete()) : array(1);
-    $soll = array();
-    foreach ($nummern as $i => $n) {
-        /* Lebenszeichen nur einmal - bei der ersten eingerichteten Leuchte */
-        $soll = array_merge($soll, gv_mqtt_hakenliste($n, $i === 0));
-    }
+    $soll = gv_v2_haken_soll();
     $fehlt = array();
     $ohne = array();
     $n_nc = 0;
     foreach ($soll as $z) {
-        if ($z[4]) {
+        if ($z['noncached']) {
             $n_nc++;
         }
-        if (!array_key_exists($z[0], $abo)) {
-            $fehlt[] = $z[0];
-        } elseif ($z[4] && !$abo[$z[0]]) {
-            $ohne[] = $z[0];
+        if (!array_key_exists($z['thema'], $abo)) {
+            $fehlt[] = $z['thema'];
+        } elseif ($z['noncached'] && !$abo[$z['thema']]) {
+            $ohne[] = $z['thema'];
         }
     }
     if (!$fehlt && !$ohne) {
@@ -4928,68 +4962,47 @@ function gv_vorlage_mqtt_befehle($nummer = 1)
     );
 }
 
-/* ---------------- Healthcheck (0.9.34) ---------------- */
-
-/* Ab so vielen Fehlversuchen in Folge gilt eine Leuchte als "antwortet nicht" - dieselbe Zahl wie die Ansage. */
-if (!defined('GV_GESUND_FEHL')) { define('GV_GESUND_FEHL', 3); }
-
-/**
- * Die Antwort auf den LoxBerry-Healthcheck (bin/healthcheck, Bauart Weatherdata, HomePod4Lox). Rueckgabe array(Status, Text):
- * 3 Fehler, 4 Warnung, 5 in Ordnung, 6 Hinweis. NUR AUS DATEIEN: kein Netz, keine Selbstheilung (gv_config(false), nicht
- * gv_werte()), nichts angelegt. Von einer Leuchte steht nur der Name aus der Einrichtung im Text, nie Adresse oder SKU;
- * Token und Schluessel nie. Der Ausfall einer Leuchte ist eine Warnung: Leuchten sind oft gewollt stromlos.
- */
-function gv_gesundheit($jetzt = null)
+/** Die Fakten fuer den Healthcheck (gesund.php); schreibt nichts. Stumme Leuchten sind oft gewollt stromlos: Warnung. */
+function gv_gesund_lage()
 {
-    $jetzt = $jetzt === null ? time() : (int) $jetzt;
-    if (gv_paths()['home'] === '') {
-        return array(3, gv_t('GESUND.KEINE_WURZEL'));
-    }
-    $gv_marke = gv_upgrade_marke();
-    if ($gv_marke[1]) {
-        return array(6, gv_t('GESUND.UPGRADE'));
-    }
+    $p = gv_paths();
     $c = gv_config(false);
-    $soll = gv_dienst_soll();
-    if ($soll) {
-        if (!gv_dienst_laeuft()) {
-            return array(3, gv_t('GESUND.DIENST'));
-        }
-        $z = gv_zustand();
-        $ts = is_array($z) && isset($z['ts']) ? (int) $z['ts'] : 0;
-        if ($ts <= 0) {
-            return array(4, gv_t('GESUND.KEIN_LAUF'));
-        }
-        $grenze = gv_altersgrenze($c);
-        if ($jetzt - $ts > $grenze) {
-            return array(3, sprintf(gv_t('GESUND.ALT'), $jetzt - $ts, $grenze));
-        }
+    $leuchten = gv_geraete($c);
+    $laeuft = gv_dienst_laeuft() === 1 || gv_dienst_pid() > 0;
+    $alter = gv_dienst_lebenszeichen();
+    $start = gesund_dateialter($p['datadir'] . '/dienst.pid');
+    $b = array();
+    if (!$leuchten) {
+        $b[] = array(6, gv_t('GESUND.KEINE_LEUCHTE'));
+    } else {
+        $b[] = gesund_b_dienst(gv_dienst_soll() === 1, $laeuft);
     }
-    if (!empty($c['befehle_mqtt_ein']) && !empty($c['mqtt_ein'])) {
-        list($gv_bl) = gv_bruecke_lage();
-        if ($gv_bl === false) {
-            return array(4, gv_t('GESUND.BRUECKE'));
+    if ($leuchten && $laeuft) {
+        $b[] = gesund_b_alter('LEBEN', $alter, gv_altersgrenze($c), null, $start);
+        $werte = gv_loxone();
+        $stumm = array();
+        foreach ($leuchten as $nr => $e) {
+            if (isset($werte['geraete'][$nr]['fehl']) && (int) $werte['geraete'][$nr]['fehl'] >= 3) { $stumm[] = $e['name']; }
         }
-    }
-    $g = gv_geraete($c);
-    if (!$g) {
-        return array(6, gv_t('GESUND.KEINE_LEUCHTE'));
-    }
-    if (!$soll) {
-        return array(6, gv_t('GESUND.ANGEHALTEN'));
-    }
-    $l = gv_loxone();
-    $werte = isset($l['geraete']) && is_array($l['geraete']) ? $l['geraete'] : array();
-    $stumm = array();
-    foreach ($g as $nr => $e) {
-        if (isset($werte[$nr]['fehl']) && (int) $werte[$nr]['fehl'] >= GV_GESUND_FEHL) {
-            $stumm[] = (string) $e['name'];
+        $b[] = gesund_b_stumm($stumm);
+        if (!empty($c['cloud_ein'])) {
+            if (gv_geheim_holbar() !== null) {
+                $b[] = array(3, gesund_t('KONFIG_FEHLT'));
+            } elseif (trim((string) gv_geheim()['cloud_key']) === '') {
+                $b[] = gesund_b_fehlt(array(gv_t('EINST.L_KEY')));
+            } else {
+                /* Waehrend einer Kontingentsperre wird nicht abgerufen: bis eine Frist nach ihrem Ende nur ein Hinweis. */
+                $ts = (int) gv_cloud_liste()[1];
+                $grenze = gv_altersgrenze($c, 'cloud');
+                $k = gesund_b_alter('ABRUF', $ts > 0 ? max(0, time() - $ts) : -1, $grenze, null, $start);
+                $hinweis = $k !== null && ($k[0] === 6 || time() - gv_cloud_sperre_lesen() <= $grenze);
+                $b[] = $k === null ? null : array($hinweis ? 6 : 4, gv_t('TEST.F_CLOUD') . ': ' . $k[1]);
+            }
         }
     }
-    if ($stumm) {
-        return array(4, sprintf(gv_t('GESUND.LEUCHTEN'), implode(', ', $stumm)));
-    }
-    return array(5, gv_t('GESUND.OK'));
+    $mqtt = !empty($c['mqtt_ein']);
+    return array('bereit' => (bool) $leuchten, 'befunde' => $b, 'gut' => gesund_gut('LEBEN', $alter),
+        'mqtt' => $mqtt ? 'udp' : '', 'haken' => $mqtt ? gv_v2_haken_soll() : null);
 }
 
 /* ==================================================================

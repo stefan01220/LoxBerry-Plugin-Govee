@@ -17,6 +17,8 @@
 # [upgrade_daten] upgrade_daten.sh (neben diesem Skript) den ganzen Datenordner.
 UPGD_ORDNER="$3"; UPGD_WURZEL="$5"
 [ -f "$(dirname "$0")/upgrade_daten.sh" ] || { echo "<FAIL> Der Baustein upgrade_daten.sh fehlt neben $(basename "$0") - das Paket ist unvollstaendig, nichts angefasst."; exit 2; }
+# [upgrade_daten] Einstellungen und Dienstmerker festhalten; nach einem abgebrochenen Update zuerst dessen Stand herstellen.
+. "$(dirname "$0")/upgrade_daten.sh" && upgrade_daten_anfang "$UPGD_ORDNER" "$UPGD_WURZEL" "$(dirname "$0")"
 
 ARGV3=$3
 ARGV5=$5
@@ -247,6 +249,7 @@ fi
 #            postinstall.sh; ein Token allein entsteht schon beim ersten
 #            Oeffnen der Oberflaeche
 #   geheim   nicht leerer Cloud-Schluessel
+#   geheim_stand  Cloud-Schluessel hinterlegt oder bewusst geleert
 # Nie nach Groesse entscheiden (Muster 9 der Nachlese 24.09.2026; Klasse C,
 # Bestand-2026-09-18/klasse-C/Ergebnis.md). Wortgleich in preupgrade.sh und
 # postinstall.sh; Bauart sp_inhalt() aus Spotpreis-aWATTar 1.2.28.
@@ -259,6 +262,7 @@ gv_inhalt() {   # $1 Datei, $2 Art
         $g = isset($d["geraete"]) && is_array($d["geraete"]) && count($d["geraete"]) > 0;
         $k = isset($d["cloud_key"]) && is_string($d["cloud_key"]) && trim($d["cloud_key"]) !== "";
         if ($argv[2] === "geheim") { exit($k ? 0 : 1); }
+        if ($argv[2] === "geheim_stand") { exit(isset($d["cloud_key"]) && is_string($d["cloud_key"]) ? 0 : 1); }
         if ($argv[2] === "geraete") { exit($g ? 0 : 1); }
         if ($t || $g) { exit(0); }
         if (!is_file($argv[3])) { exit(3); }
@@ -278,7 +282,7 @@ gv_inhalt() {   # $1 Datei, $2 Art
 # geheim.json wurde nach Groesse gesichert: ein leerer Cloud-Schluessel
 # ueberschrieb die gute Sicherung (in WSL gemessen, Pruefung-Govee-0.9.21,
 # Faelle Z1/Z2). Eine Datei ohne Inhalt laesst die vorhandene Sicherung
-# unberuehrt; ist der Inhalt nicht pruefbar, wird nur gesichert, wo noch
+# unberuehrt, ein bewusst geleerter Cloud-Schluessel ersetzt sie; ist der Inhalt nicht pruefbar, wird nur gesichert, wo noch
 # keine Sicherung liegt.
 #
 # 0.9.34: Ein Fehlschlag bei einer Datei MIT Inhalt wird gesammelt (GV_SICH_FEHL); nach beiden Sicherungen faellt die
@@ -302,7 +306,7 @@ gv_hinlegen() {   # $1 Quelle, $2 Ziel
     rm -f "$gv_neu" 2>/dev/null
     return 1
 }
-gv_sichern() {   # $1 Datei, $2 Sicherung, $3 Art (config|geheim), $4 Name fuer die Meldung
+gv_sichern() {   # $1 Datei, $2 Sicherung, $3 Art (config|geheim_stand), $4 Name fuer die Meldung
     [ -f "$1" ] || return 0
     gv_inhalt "$1" "$3"
     case $? in
@@ -368,7 +372,7 @@ NETZ_CFG="$NETZ_BASE/config/plugins/$NETZ_PDIR"
 # NICHT MITGELIEFERTE Dateien - und gerade deshalb die wichtigen.
 # Das Archiv liefert sie nie, also standen sie bis jetzt auf keiner Liste;
 # geloescht werden sie vom Installer trotzdem, samt Token und Zugangsdaten.
-gv_sichern "$NETZ_CFG/geheim.json" "$NETZ_BASE/config/plugins/$NETZ_PDIR.backup.geheim.json" geheim "Cloud-Schluessel"
+gv_sichern "$NETZ_CFG/geheim.json" "$NETZ_BASE/config/plugins/$NETZ_PDIR.backup.geheim.json" geheim_stand "Cloud-Schluessel"
 
 # 0.9.34: Die Wirkung beider Sicherungen entscheidet. Mit exit 2 endet die Installation hier (&fail), postinstall.sh und
 # postupgrade.sh laufen nie und raeumten die Marke nie weg; deshalb hier. Die alte Fassung bleibt stehen, soll_laufen

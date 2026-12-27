@@ -7,6 +7,11 @@
 # allem, was darin nicht idempotent ist. Deshalb steht hier nur das, was
 # ausschliesslich nach einem Upgrade zu tun ist: den Dienst wieder starten,
 # wenn er vorher laufen sollte.
+# [upgrade_daten] Argumente des Installers festhalten und den Baustein laden; am Ende raeumt er den Stand
+# [upgrade_daten] fuer den Abbruchfall ab.
+UPGD_ORDNER="$3"; UPGD_WURZEL="$5"
+[ -f "$(dirname "$0")/upgrade_daten.sh" ] && . "$(dirname "$0")/upgrade_daten.sh"
+
 ARGV3=$3
 ARGV5=$5
 PFOLDER="${ARGV3:-govee}"
@@ -114,6 +119,7 @@ if [ -f "$MERKER" ]; then
                   [ "$ALTER" -ge -300 ] && [ "$ALTER" -le 3600 ] && SOLL=1 ;;
            esac ;;
     esac
+    if upgrade_daten_dieser_lauf "$UPGD_ORDNER" "$UPGD_WURZEL" "$(dirname "$0")"; then SOLL=1; fi
     rm -f "$MERKER"
 fi
 if [ "$SOLL" -eq 1 ] && [ -f "$DIENST" ]; then
@@ -141,4 +147,6 @@ if [ -f "$GV_BBSH" ]; then
     echo "<INFO> Befehlsbruecke: $GV_BBAUS"
 fi
 echo "<OK> postupgrade abgeschlossen."
+# [upgrade_daten] Alles ist zurueckgespielt: den Stand fuer den Abbruchfall abraeumen.
+if command -v upgrade_daten_fertig >/dev/null 2>&1; then upgrade_daten_fertig "$UPGD_ORDNER" "$UPGD_WURZEL"; fi
 exit 0

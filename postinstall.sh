@@ -102,6 +102,7 @@ chmod 600 "$PCONFIG/govee.json" 2>/dev/null
 #            postinstall.sh; ein Token allein entsteht schon beim ersten
 #            Oeffnen der Oberflaeche
 #   geheim   nicht leerer Cloud-Schluessel
+#   geheim_stand  Cloud-Schluessel hinterlegt oder bewusst geleert
 # Nie nach Groesse entscheiden (Muster 9 der Nachlese 24.09.2026; Klasse C,
 # Bestand-2026-09-18/klasse-C/Ergebnis.md). Wortgleich in preupgrade.sh und
 # postinstall.sh; Bauart sp_inhalt() aus Spotpreis-aWATTar 1.2.28.
@@ -114,6 +115,7 @@ gv_inhalt() {   # $1 Datei, $2 Art
         $g = isset($d["geraete"]) && is_array($d["geraete"]) && count($d["geraete"]) > 0;
         $k = isset($d["cloud_key"]) && is_string($d["cloud_key"]) && trim($d["cloud_key"]) !== "";
         if ($argv[2] === "geheim") { exit($k ? 0 : 1); }
+        if ($argv[2] === "geheim_stand") { exit(isset($d["cloud_key"]) && is_string($d["cloud_key"]) ? 0 : 1); }
         if ($argv[2] === "geraete") { exit($g ? 0 : 1); }
         if ($t || $g) { exit(0); }
         if (!is_file($argv[3])) { exit(3); }

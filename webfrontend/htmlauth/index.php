@@ -56,6 +56,7 @@ if ($gv_p['home'] !== '' && is_file($gv_p['home'] . '/libs/phplib/loxberry_syste
     require_once $gv_p['home'] . '/libs/phplib/loxberry_system.php';
     require_once $gv_p['home'] . '/libs/phplib/loxberry_web.php';
 }
+gv_geheim_heilen();
 
 /* Die Reiter, an EINER Stelle. Leiste, Pruefausdruck und die serverseitige
  * Klasse sm-active entstehen daraus - vergessen kann man nichts mehr. */
