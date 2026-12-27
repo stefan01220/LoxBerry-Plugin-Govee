@@ -3,9 +3,13 @@
 Bindet Govee-Leuchten an Loxone an — über das Heimnetz, ohne Cloud, ohne Konto
 und ohne Internet, solange die Leuchte LAN Control beherrscht.
 
-Fassung 0.9.54 · Lizenz MIT · LoxBerry ab 3.0.0 · PHP 7.4 und 8.x
+Fassung 0.9.55 · Lizenz MIT · LoxBerry ab 3.0.0 · PHP 7.4 und 8.x
 
 ---
+
+## Neu in 0.9.55
+
+- **Berichtigt – Trockenlauf bei Cloud-Leuchten** (Beitrag von stefan01220, Pull Request #3): Der Trockenlauf im Reiter „Test“ zeigt für eine Leuchte mit Weg „Cloud“ jetzt den Befehl, den der Dienst an die Cloud sendet, oder den Grund, aus dem er ihn ablehnt. Bisher stand dort eine Nachricht für das lokale Netz mit leerer Adresse. Gesendet wurde auch bisher das Richtige.
 
 ## Neu in 0.9.54
 
