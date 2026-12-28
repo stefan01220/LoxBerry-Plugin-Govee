@@ -3053,12 +3053,15 @@ function gv_cloud_anfrage($pfad, $daten = null)
     $antwort = curl_exec($ch);
     $code = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
     $curlfehler = curl_error($ch);
+    $verbunden = (float) curl_getinfo($ch, CURLINFO_APPCONNECT_TIME) > 0;
     uhr_merken(gv_paths()['datadir'], uhr_aus_koepfen($gv_kopfzeilen),
         (int) round(1000 * (float) curl_getinfo($ch, CURLINFO_TOTAL_TIME)), (string) parse_url(GV_CLOUD, PHP_URL_HOST));   // Uhrmodul (Frage 95)
     if (PHP_VERSION_ID < 80000) { curl_close($ch); }
 
     if ($antwort === false) {
-        return array(null, 'Die Cloud war nicht erreichbar: ' . $curlfehler);
+        /* Dritter Wert 1: Es kam gar keine Verbindung zustande. Das trifft jede weitere Anfrage genauso, der Dienst fragt
+         * dann nicht weiter. Bleibt nur die Antwort aus, kann es an der einen Leuchte liegen. */
+        return array(null, 'Die Cloud war nicht erreichbar: ' . $curlfehler, $verbunden ? 0 : 1);
     }
     if ($code === 429) {
         $warten = gv_retry_after(isset($gv_kopfzeilen['retry-after']) ? $gv_kopfzeilen['retry-after'] : '');

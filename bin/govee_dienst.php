@@ -287,6 +287,9 @@ function gv_runde($horcher, $geraete, $wartezeit = 2)
  *
  * Sie laeuft im Cloud-Takt, nicht im LAN-Takt: die Schnittstelle hat eine
  * Anfragegrenze von 30 Abfragen je Minute und Geraet.
+ *
+ * Kommt keine Verbindung zustande, endet die Runde: Jede weitere Leuchte
+ * wartete dieselben 8 s, und so lange ruhen auch LAN-Abruf und Warteschlange.
  */
 function gv_runde_cloud($geraete)
 {
@@ -295,9 +298,13 @@ function gv_runde_cloud($geraete)
         if ($g['art'] !== 'cloud') {
             continue;
         }
-        list($antwort, $meldung) = gv_cloud_zustand($g['sku'], $g['device']);
+        $erg = gv_cloud_zustand($g['sku'], $g['device']);
+        list($antwort, $meldung) = $erg;
         if ($antwort === null) {
             gv_log_gebremst('cloudzustand_' . $nr, 'Cloud-Zustand ' . $g['name'] . ': ' . $meldung);
+            if (!empty($erg[2])) {
+                break;
+            }
             continue;
         }
         /* Die Antwort traegt eine Liste von Faehigkeiten. Gelesen wird, was
@@ -989,7 +996,8 @@ do {
                 . date('H:i:s', gv_cloud_sperre_lesen()) . ' wird nicht abgerufen.', 600);
         } else {
             $gv_kontingent = gv_cloud_sperre_lesen();
-            list($antwort, $meldung) = gv_cloud_geraete();
+            $gv_erg = gv_cloud_geraete();
+            list($antwort, $meldung) = $gv_erg;
             /* Eine Kontingentsperre ist kein Ausfall, auch nicht der Abruf, der sie ausloest; ein fehlender Schluessel ebenso wenig. */
             if (gv_cloud_sperre_lesen() === $gv_kontingent && trim((string) gv_geheim()['cloud_key']) !== '') {
                 gv_ansage_flanke('konto', $antwort === null, '', 1800, null, max(600, gv_altersgrenze($gv_lauf_cfg, 'cloud')));
@@ -1001,9 +1009,11 @@ do {
                     array('ts' => time(), 'antwort' => $antwort));
             }
             /* Und der Zustand je Cloud-Geraet - der Grund, warum es diesen
-             * Takt ueberhaupt gibt. */
+             * Takt ueberhaupt gibt. Kam schon oben keine Verbindung zustande, gelten alle als gefragt ohne Antwort. */
             $gv_alle = gv_geraete();
-            $gv_treffer = array_replace($gv_treffer, gv_runde_cloud($gv_alle));
+            if (empty($gv_erg[2])) {
+                $gv_treffer = array_replace($gv_treffer, gv_runde_cloud($gv_alle));
+            }
             $gv_gefragt = $gv_gefragt + gv_cloud_gefragt(gv_nummern_der_art($gv_alle, 'cloud'), $gv_treffer, $gv_kontingent);
         }
     }
