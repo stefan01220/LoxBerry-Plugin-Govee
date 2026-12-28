@@ -194,8 +194,7 @@ gv_alte_warteschlange_raeumen();
  */
 function gv_zustand_schreiben($fehler = '', $runde = false)
 {
-    $pfad = gv_paths()['datadir'] . '/zustand.json';
-    $alt = gv_json_lesen($pfad);
+    $alt = gv_zustand();
     $neu = array(
         'ts'  => time(),
         'pid' => getmypid(),
@@ -215,7 +214,7 @@ function gv_zustand_schreiben($fehler = '', $runde = false)
         $neu['fehler'] = isset($alt['fehler']) ? (string) $alt['fehler'] : '';
         $neu['fehler_ts'] = isset($alt['fehler_ts']) ? (int) $alt['fehler_ts'] : 0;
     }
-    gv_json_schreiben($pfad, $neu);
+    gv_abbild_datei('zustand', $neu);
 }
 
 /**
@@ -344,6 +343,12 @@ function gv_nummern_der_art($geraete, $art)
     return $n;
 }
 
+/** Meldete die Cloud in dieser Runde die Anfragegrenze ($sperre: Ende der Sperre davor), gelten nur die Leuchten als gefragt, die geantwortet haben. */
+function gv_cloud_gefragt($nummern, $treffer, $sperre)
+{
+    return gv_cloud_sperre_lesen() === $sperre ? $nummern : array_intersect_key($nummern, $treffer);
+}
+
 /**
  * Das Abbild fuer Endpunkt und Oberflaeche schreiben und veroeffentlichen.
  *
@@ -361,7 +366,10 @@ function gv_abbild_schreiben($treffer, $gefragt)
     $cfg = gv_config();
     $alt = gv_loxone();
     $altg = isset($alt['geraete']) && is_array($alt['geraete']) ? $alt['geraete'] : array();
+    $cloud = !empty($cfg['cloud_ein']) && trim((string) gv_geheim()['cloud_key']) !== '';
+    if (!$cloud) { gv_ansage_flanke('konto', null); }
 
+    $fehl_alt = array_column($altg, 'fehl', 'name');
     $neu = array();
     $ok_gesamt = 0;
     $gefragt_n = 0;
@@ -389,11 +397,12 @@ function gv_abbild_schreiben($treffer, $gefragt)
              * alt kennzeichnen. Eine erfundene 0 waere eine stille
              * Falschaussage - in der Loxone-App saehe alles normal aus. */
             $vorher = isset($altg[$nr]) && is_array($altg[$nr]) ? $altg[$nr] : array();
+            if (isset($fehl_alt[$g['name']])) { $vorher['fehl'] = $fehl_alt[$g['name']]; }     // wie die Meldung am Namen: eine neu angelegte Zeile derselben Leuchte zaehlt weiter
+            $wer = array('name' => $g['name'], 'art' => $g['art'], 'ip' => $g['ip'], 'sku' => $g['sku'], 'pixel' => $g['pixel']);
             $eintrag = array_merge(array(
-                'name' => $g['name'], 'art' => $g['art'], 'ip' => $g['ip'], 'sku' => $g['sku'],
-                'pixel' => $g['pixel'], 'an' => null, 'hell' => null, 'kelvin' => null,
+                'an' => null, 'hell' => null, 'kelvin' => null,
                 'r' => null, 'g' => null, 'b' => null, 'hex' => null, 'ts' => 0,
-            ), $vorher);
+            ), $vorher, $wer);
             if (isset($gefragt[$nr])) {
                 $eintrag['ok'] = 0;
                 /* Zaehler fehlgeschlagener Abrufe IN FOLGE. Er trennt "hakt
@@ -411,10 +420,13 @@ function gv_abbild_schreiben($treffer, $gefragt)
              * hier entfernt, damit nicht zwei Wahrheiten nebeneinander stehen. */
             unset($eintrag['alter']);
         }
-        /* Die Leuchte als Ansage: drei Fehlversuche in Folge und 30 Minuten Dauer; der Name des Nutzers, nie SKU oder Adresse. */
-        if ($z !== null || isset($gefragt[$nr])) { gv_ansage_flanke('geraet', !empty($eintrag['fehl']) && (int) $eintrag['fehl'] >= 3, (string) $g['name'] !== '' ? (string) $g['name'] : (string) $nr, 1800); }
+        /* Die Leuchte als Ansage: drei Fehlversuche in Folge und 30 Minuten Dauer; der Name des Nutzers, nie SKU oder Adresse.
+         * Eine Cloud-Leuchte ohne Cloud oder hinterlegten Schluessel wird nicht gefragt: null setzt still zurueck. */
+        $aus = $g['art'] === 'cloud' && !$cloud;
+        if ($aus || $z !== null || isset($gefragt[$nr])) { gv_ansage_flanke('geraet', $aus ? null : !empty($eintrag['fehl']) && (int) $eintrag['fehl'] >= 3, $g['name'], 1800, null, max(600, gv_altersgrenze($cfg, $g['art']))); }
         $neu[$nr] = $eintrag;
     }
+    foreach (array_diff(array_column($altg, 'name'), array_column($neu, 'name')) as $weg) { gv_ansage_flanke('geraet', null, $weg); }     // entfernt oder umbenannt
 
     /* Der Zeitstempel wird NUR bei Erfolg aufgefrischt. Vorher stand hier
      * bedingungslos time(); gv_alter() lieferte damit dauerhaft fast 0, auch
@@ -434,7 +446,7 @@ function gv_abbild_schreiben($treffer, $gefragt)
         $ok_neu = isset($alt['ok']) ? (int) $alt['ok'] : 0;
         $fehler_folge = isset($alt['fehler_folge']) ? (int) $alt['fehler_folge'] : 0;
     }
-    gv_json_schreiben($p['datadir'] . '/loxone.json', array(
+    gv_abbild_datei('loxone', array(
         'ts'           => $ok_gesamt > 0 ? time() : $ts_alt,
         'ok'           => $ok_neu,
         'fehler_folge' => $fehler_folge,
@@ -621,8 +633,13 @@ function gv_befehl_ausfuehren($b, $horcher)
                     $hinweis = ' Cloud-Leuchten nicht gefragt: Der letzte Abruf ist keine 60 s her (noch ' . $warten
                         . ' s, schont das Kontingent).';
                 } else {
+                    $sperre = gv_cloud_sperre_lesen();
                     $treffer = array_replace($treffer, gv_runde_cloud($alle_g));
-                    $gefragt = $gefragt + $cloud_nr;
+                    $gefragt = $gefragt + gv_cloud_gefragt($cloud_nr, $treffer, $sperre);
+                    if (gv_cloud_sperre_lesen() !== $sperre) {
+                        $uebersprungen = true;
+                        $hinweis = ' Cloud: Kontingent, bis ' . date('H:i:s', gv_cloud_sperre_lesen()) . ' wird nicht abgerufen.';
+                    }
                 }
             }
         }
@@ -971,8 +988,12 @@ do {
             gv_log_gebremst('cloud_sperre', 'Cloud: Kontingent, bis '
                 . date('H:i:s', gv_cloud_sperre_lesen()) . ' wird nicht abgerufen.', 600);
         } else {
+            $gv_kontingent = gv_cloud_sperre_lesen();
             list($antwort, $meldung) = gv_cloud_geraete();
-            gv_ansage_flanke('konto', $antwort === null, '', 1800);     // eine Kontingentsperre (oben) ist kein Ausfall
+            /* Eine Kontingentsperre ist kein Ausfall, auch nicht der Abruf, der sie ausloest; ein fehlender Schluessel ebenso wenig. */
+            if (gv_cloud_sperre_lesen() === $gv_kontingent && trim((string) gv_geheim()['cloud_key']) !== '') {
+                gv_ansage_flanke('konto', $antwort === null, '', 1800, null, max(600, gv_altersgrenze($gv_lauf_cfg, 'cloud')));
+            }
             if ($antwort === null) {
                 gv_log_gebremst('cloud', 'Cloud: ' . $meldung);
             } else {
@@ -983,7 +1004,7 @@ do {
              * Takt ueberhaupt gibt. */
             $gv_alle = gv_geraete();
             $gv_treffer = array_replace($gv_treffer, gv_runde_cloud($gv_alle));
-            $gv_gefragt = $gv_gefragt + gv_nummern_der_art($gv_alle, 'cloud');
+            $gv_gefragt = $gv_gefragt + gv_cloud_gefragt(gv_nummern_der_art($gv_alle, 'cloud'), $gv_treffer, $gv_kontingent);
         }
     }
 

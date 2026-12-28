@@ -3,9 +3,23 @@
 Bindet Govee-Leuchten an Loxone an — über das Heimnetz, ohne Cloud, ohne Konto
 und ohne Internet, solange die Leuchte LAN Control beherrscht.
 
-Fassung 0.9.55 · Lizenz MIT · LoxBerry ab 3.0.0 · PHP 7.4 und 8.x
+Fassung 0.9.56 · Lizenz MIT · LoxBerry ab 3.0.0 · PHP 7.4 und 8.x
 
 ---
+
+## Neu in 0.9.56
+
+- **Berichtigt – aufgebrauchtes Kontingent ist kein Ausfall:** Meldet die Govee-Cloud, dass die Anfragegrenze erreicht ist, hat das Konto geantwortet. Bisher sagte das Plugin nach einer halben Stunde trotzdem, das Govee-Konto antworte nicht mehr, und zählte bei den Cloud-Leuchten einen Fehlversuch. Beides ist behoben; der Healthcheck zeigt das Kontingent weiterhin als Hinweis. Ohne hinterlegten Schlüssel meldet das Plugin ebenfalls keinen Ausfall.
+- **Nach einer Pause wird neu gezählt:** Dass eine Leuchte oder das Govee-Konto nicht mehr antwortet, meldet das Plugin nach einer halben Stunde. War der LoxBerry oder der Dienst zwischendurch aus, zählte die Pause bisher mit; jetzt beginnt die halbe Stunde danach von vorn.
+- **Berichtigt – Dienst angehalten:** Wurde der Dienst mit dem Knopf angehalten, während eine Leuchte oder das Govee-Konto als ausgefallen gemeldet war, blieb ein andauernder Ausfall nach dem nächsten Start stumm, und nach einem behobenen kam Tage später noch „antwortet wieder“. Mit dem Anhalten ist die Meldung jetzt erledigt: Ein andauernder Ausfall wird nach einer halben Stunde neu gemeldet, eine Entwarnung kommt nicht mehr. Dasselbe gilt, wenn Sie die Cloud ausschalten, den Schlüssel löschen oder eine Leuchte aus der Liste nehmen. Nach einem Neustart des Dienstes oder einem Update gilt eine gemeldete Störung wie bisher als gemeldet.
+- Ist die Cloud ausgeschaltet, zählt der Healthcheck Cloud-Leuchten nicht mehr zu den Leuchten, die nicht antworten.
+- **Berichtigt – ähnliche Namen:** Zwei Leuchten wie „Flur 1“ und „Flur_1“ teilten sich denselben Merker. Solange die eine antwortete, meldete das Plugin den Ausfall der anderen nicht. Jetzt zählt jede für sich.
+- **Berichtigt – Leuchte neu angelegt oder umsortiert:** Haben Sie eine Leuchte gelöscht und unter demselben Namen wieder angelegt oder ihre Angaben in eine andere Zeile übertragen, meldete das Plugin „antwortet wieder“ und den Ausfall danach ein zweites Mal, obwohl sie die ganze Zeit stumm war. Jetzt bleibt es bei der einen Meldung.
+- **Name wie „Govee 2“:** Eine Leuchte ohne Namen heißt „Govee“ mit ihrer Nummer. Trägt eine andere Leuchte schon genau diesen Namen, weist das Formular ihn jetzt ab; bisher konnte der Ausfall einer der beiden stumm bleiben.
+- **Ansagen und SignalBot:** Hat sich eine Störung schon erledigt, bevor die Meldung hinausgeht, wird sie nicht mehr gesendet. Was während einer laufenden Ansage dazukommt, geht gleich danach hinaus und bleibt nicht liegen. Tritt dieselbe Störung nach einer Entwarnung bald wieder ein und hält an, kommt die zweite Meldung, sobald die eingestellte Sperre („Dieselbe Meldung frühestens wieder nach“) vorbei ist; bisher blieb sie aus. Wird eine Meldung eingeschaltet, während die Störung schon besteht, kommt sie nach der üblichen Wartezeit einmal; bisher blieb sie aus. Wer die Ansage ausschaltet, während eine Meldung noch auf das Ende der Sperre wartet, bekommt sie über SignalBot, sofern das eingeschaltet ist.
+- **Healthcheck bei voller oder gesperrter Speicherkarte:** Lassen sich Daten- oder Konfigurationsordner des Plugins nicht beschreiben, nennt der Healthcheck das jetzt als Warnung.
+- **SignalBot ohne Broker:** Ist der MQTT-Broker gerade nicht erreichbar, holt das Plugin die Meldung nach, sobald er wieder da ist, auch die Entwarnung. Bisher ging sie verloren.
+- **Berichtigt – gesperrte oder volle Speicherkarte:** Ließ sich der Datenordner nicht beschreiben, blieb der Ausfall einer Leuchte stumm, der Rundenzähler für Loxone stand, und der Healthcheck hielt den Dienst für stehengeblieben. Jetzt laufen Meldung, Zähler und Lebenszeichen weiter.
 
 ## Neu in 0.9.55
 

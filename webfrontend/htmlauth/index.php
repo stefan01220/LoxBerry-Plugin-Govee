@@ -422,7 +422,7 @@ if ($gv_post && isset($_POST['speichern'])) {
             $gv_bean[] = 'g_kmax#' . $gv_i;
             continue;
         }
-        $gv_neu[] = $gv_zeile;
+        $gv_neu[$gv_i] = $gv_zeile;
     }
     /* Zeilen ohne Nummer bekommen jetzt eine - nach der hoechsten je
      * vergebenen, nicht nach der Stellung. Die hoechste wird mitgeschrieben,
@@ -444,8 +444,14 @@ if ($gv_post && isset($_POST['speichern'])) {
             $gv_neu[$gv_k]['nr'] = $gv_hoechste;
         }
     }
+    foreach ($gv_neu as $gv_k => $gv_z) {     // ohne Namen heisst eine Leuchte "Govee <Nummer>"
+        if ($gv_z['name'] === '' && isset($gv_namen_belegt['govee ' . $gv_z['nr']])) {
+            $gv_fehler[] = sprintf(gv_t('EINST.FEHLER_NAME_DOPPELT'), $gv_k + 1, 'Govee ' . $gv_z['nr']);
+            $gv_bean[] = 'g_name#' . $gv_k;
+        }
+    }
     $gv_cfg['nr_hoechste'] = $gv_hoechste;
-    $gv_cfg['geraete'] = $gv_neu;
+    $gv_cfg['geraete'] = array_values($gv_neu);
 
     /* Eigene Szenen. Geprueft wird mit derselben Funktion wie bei jeder von
      * aussen hereinkommenden Liste - 20 Byte je Paket und die richtige
